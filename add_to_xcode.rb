@@ -1,5 +1,5 @@
 require 'xcodeproj'
-project_path = '/Users/junius/git/RecallTutor-iOS/RecallTutor.xcodeproj'
+project_path = File.expand_path('RecallTutor.xcodeproj', __dir__)
 project = Xcodeproj::Project.open(project_path)
 target = project.targets.find { |t| t.name == 'RecallTutor' }
 
