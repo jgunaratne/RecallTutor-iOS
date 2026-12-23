@@ -1,3 +1,4 @@
+import RecallTutorCore
 import SwiftUI
 
 /// Compact voice-tutor controls — speaker mute/unmute (or connect), and an
@@ -55,6 +56,10 @@ struct VoiceControlBar: View {
         .accessibilityLabel("Voice connection lost. Reconnect voice tutor")
     }
 
+    private var isConnecting: Bool {
+        tutor.status == .connecting || tutor.status == .reconnecting
+    }
+
     private var speakerButton: some View {
         Button {
             if tutor.status == .connected {
@@ -64,7 +69,7 @@ struct VoiceControlBar: View {
             }
         } label: {
             Group {
-                if tutor.status == .connecting {
+                if isConnecting {
                     ProgressView()
                         .controlSize(.mini)
                         .tint(Theme.accent)
@@ -86,23 +91,15 @@ struct VoiceControlBar: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .disabled(tutor.status == .connecting)
+        .disabled(isConnecting)
         .accessibilityLabel(speakerAccessibilityLabel)
     }
 
     private var speakerAccessibilityLabel: String {
         switch tutor.status {
         case .connected: tutor.isMuted ? "Unmute voice tutor" : "Mute voice tutor"
-        case .connecting: "Connecting voice tutor"
+        case .connecting, .reconnecting: "Connecting voice tutor"
         default: "Start voice tutor"
-        }
-    }
-
-    private var speakerLabel: String {
-        switch tutor.status {
-        case .connected: tutor.isMuted ? "Muted" : "Live"
-        case .connecting: "…"
-        default: "Gemini"
         }
     }
 
@@ -115,7 +112,7 @@ struct VoiceControlBar: View {
 
     private var speakerFill: Color {
         switch tutor.status {
-        case .connecting: Theme.accent.opacity(0.2)
+        case .connecting, .reconnecting: Theme.accent.opacity(0.2)
         case .connected: tutor.isMuted ? Theme.stateHover : Theme.accent.opacity(0.15)
         default: .clear  // disconnected — no active fill
         }

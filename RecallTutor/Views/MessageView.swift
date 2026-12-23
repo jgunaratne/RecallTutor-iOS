@@ -73,6 +73,9 @@ struct LectureView: View {
         let safeIndex = min(currentIndex, cards.count - 1)
         let isFirstCard = safeIndex == 0
         let isLastCard = safeIndex == cards.count - 1
+        // The last card is still being written while the lecture streams in.
+        // Read too early, the tutor would start over once it's complete.
+        let finishedCards = isStreaming ? Array(cards.dropLast()) : cards
 
         return VStack(spacing: 0) {
             // Header: label, writing indicator, progress
@@ -113,7 +116,7 @@ struct LectureView: View {
                 ForEach(cards.indices, id: \.self) { index in
                     ScrollView {
                         VStack(alignment: .leading, spacing: 14) {
-                            // AI-generated illustration (Nano Banana Flash Lite)
+                            // AI-generated illustration (Nano Banana)
                             CardIllustrationView(
                                 image: imageGenerator.images[index],
                                 isGenerating: imageGenerator.generating.contains(index)
@@ -176,11 +179,7 @@ struct LectureView: View {
                     VoiceControlBar(tutor: tutor)
                 }
 
-                // Video generation button — Veo needs a personal Gemini key
-                // (no Firebase-tier path), so it's hidden without one.
-                // availableProviders is observable state kept fresh by
-                // Settings saves, unlike a raw Keychain read.
-                if model.availableProviders.contains(.gemini) {
+                if AISettings.shared.hasKey {
                     Button {
                         showVideoLengthPicker = true
                     } label: {
@@ -246,17 +245,17 @@ struct LectureView: View {
         // Feed the voice tutor: all cards as context, the visible card to
         // read aloud (kickoff on first, then on each flip).
         .onAppear {
-            model.voiceTutorCardsChanged(all: cards, current: cards[safeIndex])
+            model.voiceTutorCardsChanged(finishedCards, current: safeIndex)
             // Generate illustrations for saved lectures (not streaming)
             if !isStreaming {
                 imageGenerator.generateImages(for: cards)
             }
         }
         .onChange(of: safeIndex) {
-            model.voiceTutorCardsChanged(all: cards, current: cards[min(currentIndex, cards.count - 1)])
+            model.voiceTutorCardsChanged(finishedCards, current: safeIndex)
         }
-        .onChange(of: cards.count) {
-            model.voiceTutorCardsChanged(all: cards, current: cards[min(currentIndex, cards.count - 1)])
+        .onChange(of: finishedCards.count) {
+            model.voiceTutorCardsChanged(finishedCards, current: safeIndex)
         }
         .onChange(of: isStreaming) {
             // Kick off image generation once the lecture finishes streaming
@@ -332,9 +331,9 @@ struct LectureView: View {
                         .font(.appBody(size: 17, weight: .medium))
                         .foregroundStyle(Theme.textPrimary)
                     // Overall progress across all scenes. Within a scene,
-                    // pace against the typical ~3 min render (12 polls at
-                    // 15 s), capped so the bar only completes a scene's
-                    // share when the scene actually finishes.
+                    // pace against a two-minute render (12 polls at 10 s),
+                    // capped so the bar only completes a scene's share when
+                    // the scene actually finishes.
                     let withinScene = min(Double(poll) / 12.0, 0.95)
                     let overall = (Double(current - 1) + withinScene) / Double(total)
                     ProgressView(value: overall)

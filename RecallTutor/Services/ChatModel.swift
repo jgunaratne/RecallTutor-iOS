@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import RecallTutorCore
 
 /// Central app state — the iOS counterpart of the web app's Chat component
 /// state plus the localStorage-backed history store.
@@ -20,8 +21,7 @@ final class ChatModel {
     var quizSource: QuizSource?
     var masteryNote: MasteryNote?
 
-    // Realtime voice tutor — one session per lecture when a Gemini or OpenAI
-    // key is configured (mirrors the web app's mount-per-last-message).
+    // Realtime voice tutor — one session per lecture.
     var voiceTutor: VoiceTutorManager?
 
     // Settings
@@ -34,18 +34,10 @@ final class ChatModel {
             }
         }
     }
-    /// The provider the user explicitly selected in Settings. Governs text,
-    /// realtime audio, and illustrations together.
-    var provider: AIProvider {
-        didSet {
-            UserDefaults.standard.set(provider.rawValue, forKey: "recalltutor_provider")
-        }
-    }
-    var availableProviders: [AIProvider] = []
-    var hasAPIKey: Bool { !availableProviders.isEmpty }
+    private let settings = AISettings.shared
 
-    /// Presents the Google sign-in sheet (required for the built-in tier).
-    var showSignIn = false
+    /// Presents adding a Gemini key, which everything but reading old lectures needs.
+    var showKeySetup = false
 
     // Home screen topic chips, one pool per section
     var visibleTopics: [TopicCategory: [Topic]] = [:]
@@ -78,24 +70,6 @@ final class ChatModel {
     init() {
         let saved = UserDefaults.standard.string(forKey: "recalltutor_reading_level")
         readingLevel = saved.flatMap(ReadingLevel.init(rawValue:)) ?? .high
-        let savedProvider = UserDefaults.standard.string(forKey: "recalltutor_provider")
-        provider = savedProvider.flatMap(AIProvider.init(rawValue:)) ?? .anthropic
-        #if DEBUG
-        // Simulator convenience: seed keys from the environment
-        // (launch with SIMCTL_CHILD_ANTHROPIC_API_KEY=..., SIMCTL_CHILD_GEMINI_API_KEY=...,
-        // or SIMCTL_CHILD_OPENAI_API_KEY=...).
-        let env = ProcessInfo.processInfo.environment
-        if Keychain.loadKey(.anthropic) == nil, let key = env["ANTHROPIC_API_KEY"], !key.isEmpty {
-            Keychain.saveKey(key, account: .anthropic)
-        }
-        if Keychain.loadKey(.gemini) == nil, let key = env["GEMINI_API_KEY"], !key.isEmpty {
-            Keychain.saveKey(key, account: .gemini)
-        }
-        if Keychain.loadKey(.openai) == nil, let key = env["OPENAI_API_KEY"], !key.isEmpty {
-            Keychain.saveKey(key, account: .openai)
-        }
-        #endif
-        refreshProviders()
         conversations = HistoryStore.load()
         // Show cached topics instantly (no shimmers), then silently refresh
         // in the background. If no cache exists, shimmers show as before.
@@ -129,31 +103,6 @@ final class ChatModel {
             }
         }
         return status
-    }
-
-    // MARK: - Settings
-
-    /// Persist the keys, then apply the provider the user picked alongside
-    /// them. `selected` is honored only if it actually has a key (or is the
-    /// built-in tier) after saving — otherwise `refreshProviders()` falls back.
-    func saveKeys(anthropic: String, gemini: String, openai: String, selected: AIProvider? = nil) {
-        Keychain.saveKey(anthropic, account: .anthropic)
-        Keychain.saveKey(gemini, account: .gemini)
-        Keychain.saveKey(openai, account: .openai)
-        if let selected {
-            provider = selected
-        }
-        refreshProviders()
-    }
-
-    /// Recompute which providers have keys, keeping the user's explicit
-    /// choice unless its key was removed — no provider auto-wins here; the
-    /// Settings checkboxes are the only thing that picks one.
-    private func refreshProviders() {
-        availableProviders = AIService.availableProviders()
-        if !availableProviders.contains(provider) {
-            provider = availableProviders.contains(.anthropic) ? .anthropic : (availableProviders.first ?? .anthropic)
-        }
     }
 
     // MARK: - History persistence
@@ -213,27 +162,10 @@ final class ChatModel {
     /// Stream one assistant reply for an already-recorded user turn. Kept
     /// separate from sendMessage so a failed exchange can be retried verbatim.
     private func runExchange(_ newMessages: [ChatMessage], convId: UUID) {
-        // No provider at all (no API key and no Firebase config): show the
-        // subscribe-or-enter-key screen instead of failing with an error.
-        guard hasAPIKey else {
+        guard settings.hasKey else {
             rollBackDanglingTurn()
-            SubscriptionManager.shared.showPaywall = true
+            showKeySetup = true
             return
-        }
-
-        // The built-in (Firebase) tier is account-bound and metered: 3 free
-        // lectures, then Pro. Continuing an already-counted lecture is free.
-        if provider == .firebase {
-            guard AuthManager.shared.isSignedIn else {
-                rollBackDanglingTurn()
-                showSignIn = true
-                return
-            }
-            guard SubscriptionManager.shared.registerManagedLectureUse(lectureID: convId.uuidString) else {
-                rollBackDanglingTurn()
-                SubscriptionManager.shared.showPaywall = true
-                return
-            }
         }
 
         isStreaming = true
@@ -246,7 +178,7 @@ final class ChatModel {
         streamTask = Task {
             var fullResponse = ""
             do {
-                for try await text in AIService.streamChat(provider: provider, messages: newMessages, readingLevel: readingLevel) {
+                for try await text in settings.tutor.streamLecture(messages: newMessages, readingLevel: readingLevel) {
                     if Task.isCancelled { return }
                     fullResponse += text
                     messages = newMessages + [ChatMessage(role: .assistant, content: fullResponse)]
@@ -265,16 +197,9 @@ final class ChatModel {
             } catch {
                 if Task.isCancelled { return }
                 messages = newMessages
-                if case AnthropicError.missingAPIKey = error {
-                    // Key was removed / never set: the paywall doubles as the
-                    // "subscribe or enter your own key" screen (podchat-style).
+                if case AIError.missingAPIKey = error {
                     rollBackDanglingTurn()
-                    SubscriptionManager.shared.showPaywall = true
-                } else if case OpenAIError.missingAPIKey = error {
-                    // Key was removed / never set: the paywall doubles as the
-                    // "subscribe or enter your own key" screen (podchat-style).
-                    rollBackDanglingTurn()
-                    SubscriptionManager.shared.showPaywall = true
+                    showKeySetup = true
                 } else {
                     retrySnapshot = newMessages
                     errorMessage = error.localizedDescription
@@ -298,7 +223,7 @@ final class ChatModel {
     }
 
     /// If the last turn is a user message that never got a reply (blocked by
-    /// the paywall/sign-in gate or a failed request the user chose not to
+    /// a missing key or a failed request the user chose not to
     /// retry), drop it — otherwise the UI is left on an empty lecture screen.
     /// A fresh lecture rolls all the way back to the home screen and removes
     /// the conversation stub; a follow-up returns to the previous cards.
@@ -323,21 +248,16 @@ final class ChatModel {
     // MARK: - Voice tutor
 
     /// Called by the lecture pager whenever cards or the visible card change.
-    /// Creates and auto-connects the tutor on the first cards of a lecture
-    /// (web parity: the overlay auto-connects on mount).
-    func voiceTutorCardsChanged(all: [String], current: String?) {
-        // Voice works with a Gemini or OpenAI key, or without a personal key
-        // via the Firebase AI tier. Mirrors VoiceTutorManager.connect().
-        let canUseVoice = Keychain.loadKey(.gemini) != nil
-            || Keychain.loadKey(.openai) != nil
-            || (FirebaseAIClient.isAvailable && AuthManager.shared.isSignedIn)
-        guard canUseVoice else { return }
+    /// Creates and auto-connects the tutor as a lecture opens.
+    /// - Parameter cards: Only the ones that are completely written.
+    func voiceTutorCardsChanged(_ cards: [String], current: Int) {
+        guard settings.hasKey else { return }
         let topic = messages.first(where: { $0.role == .user })?.content ?? ""
         guard !topic.isEmpty else { return }
 
         if voiceTutor == nil || voiceTutor?.topic != topic {
             voiceTutor?.disconnect()
-            let tutor = VoiceTutorManager(topic: topic, readingLevel: readingLevel, provider: provider)
+            let tutor = VoiceTutorManager(topic: topic, readingLevel: readingLevel)
             voiceTutor = tutor
             tutor.connect()
         } else if voiceTutor?.status == .error {
@@ -346,7 +266,7 @@ final class ChatModel {
             // event. Card flips are user-paced, so this can't storm the API.
             voiceTutor?.connect()
         }
-        voiceTutor?.updateCards(all: all, current: current)
+        voiceTutor?.updateCards(cards, current: current)
     }
 
     private func tearDownVoiceTutor() {
@@ -464,8 +384,8 @@ final class ChatModel {
         }
         defer { isLoadingTopics = false }
 
-        if hasAPIKey {
-            let currentProvider = provider
+        if settings.hasKey {
+            let tutor = settings.tutor
             let level = readingLevel
             var aiResults: [TopicCategory: [Topic]] = [:]
 
@@ -474,8 +394,7 @@ final class ChatModel {
                     group.addTask {
                         // Cancelled tasks throw CancellationError; try? turns
                         // that into nil, so aiResults stays empty → fallback.
-                        (category, try? await AIService.generateTopics(
-                            provider: currentProvider,
+                        (category, try? await tutor.topics(
                             category: category.rawValue,
                             readingLevel: level,
                             excluding: []
@@ -515,11 +434,10 @@ final class ChatModel {
     func loadMoreTopics(for category: TopicCategory) {
         guard !loadingMoreCategories.contains(category) else { return }
         let existing = Set((visibleTopics[category] ?? []).map(\.prompt))
-        if hasAPIKey {
+        if settings.hasKey {
             loadingMoreCategories.insert(category)
             Task {
-                if let generated = try? await AIService.generateTopics(
-                    provider: provider,
+                if let generated = try? await settings.tutor.topics(
                     category: category.rawValue,
                     readingLevel: readingLevel,
                     excluding: existing
@@ -543,6 +461,10 @@ final class ChatModel {
 
     /// Launch a quiz grounded in the lecture cards of the latest answer.
     func startQuiz() {
+        guard settings.hasKey else {
+            showKeySetup = true
+            return
+        }
         guard let lastAssistant = messages.last(where: { $0.role == .assistant }) else { return }
         let lastUser = messages.last(where: { $0.role == .user })
         quizSource = QuizSource(

@@ -1,634 +1,348 @@
-import Foundation
+import AVFoundation
 import Observation
+import RecallTutorCore
 
-/// Orchestrates one realtime voice-tutor session for the current lecture —
-/// the iOS counterpart of the web app's voice overlays. Owns the session,
-/// mic recorder, and player; feeds cards and quiz events into the model.
-///
-/// Supports three backends (mirroring podchat's VoiceModeViewModel):
-/// - **Raw WebSocket** (`GeminiLiveSession`): when the user has a Gemini API
-///   key, connects directly to `gemini-3.1-flash-live-preview`.
-/// - **OpenAI Realtime** (`OpenAIRealtimeSession`): when OpenAI is selected
-///   or it is the only personal voice key, connects to `gpt-realtime-2.1`.
-/// - **Firebase AI SDK** (`FirebaseLiveBackend`): when no key is configured,
-///   uses Firebase AI's native Live API with `gemini-2.5-flash-native-audio`
-///   — no API key required, Firebase handles auth via GoogleService-Info.plist.
-@Observable
-@MainActor
+/// The voice tutor for one lecture: the live connection, the microphone and speaker, and
+/// what the tutor should be talking about.
+@MainActor @Observable
 final class VoiceTutorManager {
     let topic: String
     let readingLevel: ReadingLevel
-    private let preferredProvider: AIProvider
-    // Chosen once per lecture so reconnects keep the same voice.
-    private let sessionVoice: String
+    /// Chosen once per lecture, so reconnecting doesn't change it.
+    private let voice: String
 
-    private(set) var status: LiveSessionStatus = .idle {
-        didSet {
-            guard status != oldValue else { return }
-            if status == .connected {
-                errorMessage = nil
-                // A card change that arrives while still connecting (common on
-                // the slower Firebase backend) used to be silently dropped by
-                // updateCards' guard below, with nothing to retry it once the
-                // connection completed — the tutor would just stay silent until
-                // the next flip. Replay whatever was last requested as soon as
-                // we're actually connected.
-                if let pending = pendingCardUpdate {
-                    pendingCardUpdate = nil
-                    updateCards(all: pending.all, current: pending.current)
-                } else if droppedWhileConnected {
-                    // A backend-level reconnect (GoAway, transient drop) that
-                    // kept our card bookkeeping intact: the socket is live
-                    // again but the model has nothing to say until we ask, so
-                    // the tutor would sit silent mid-card. Nudge it to pick the
-                    // narration back up where it left off.
-                    resumeSpeaking("The voice connection dropped for a moment and is back.")
-                }
-                droppedWhileConnected = false
-            } else if oldValue == .connected {
-                droppedWhileConnected = true
-            }
-        }
-    }
+    /// A copy of the connection's status, set along with everything that goes with it.
+    private(set) var status: LiveSessionStatus = .idle
     private(set) var isMicOpen = false
     private(set) var isSpeaking = false
     private(set) var errorMessage: String?
+
     var isMuted = false {
         didSet {
             guard isMuted != oldValue else { return }
-            player?.muted = isMuted
             if isMuted {
-                // Flush pending audio but keep the session alive. Anything
-                // still speaking is audio the student won't hear, so it has to
-                // be spoken again on unmute.
-                missedAudioWhileMuted = isSpeaking
-                player?.flush()
-                isSpeaking = false
-            } else if missedAudioWhileMuted {
-                // The model talked through the mute and has since fallen
-                // silent — unmuting a finished turn just gives you silence, so
-                // ask it to pick the explanation back up.
-                missedAudioWhileMuted = false
-                resumeSpeaking("The student muted you and has just unmuted.")
+                missedSpeech = isSpeaking
+                stopTalking()
+            } else if missedSpeech {
+                missedSpeech = false
+                resume(because: "The student muted you and has just unmuted.")
             }
         }
     }
 
-    // MARK: - Backend selection
+    @ObservationIgnored private let connection = LiveSession()
+    @ObservationIgnored private let audio = TutorAudio()
+    @ObservationIgnored private var feed = LectureFeed()
 
-    /// Which backend is currently active.
-    enum LiveBackend {
-        case geminiWebSocket
-        case openAIWebSocket
-        case firebase   // Firebase AI SDK → gemini-2.5-flash-native-audio
+    /// What the tutor was last asked to talk about, to go back to if it's cut off.
+    private enum Subject {
+        case card
+        case question(String)
+        /// Reactions and the like, which aren't worth repeating.
+        case remark
     }
 
-    /// The currently active backend (nil when disconnected).
-    private(set) var activeBackend: LiveBackend?
+    @ObservationIgnored private var subject = Subject.card
+    /// Something to say that came up while there was no connection.
+    @ObservationIgnored private var pendingPrompt: String?
+    /// Asked to say something, and hasn't begun.
+    @ObservationIgnored private var isReplyDue = false
+    /// Stay quiet between the quiz opening and its first question.
+    @ObservationIgnored private var isHeld = false
+    @ObservationIgnored private var isInQuiz = false
+    /// Speech was thrown away because of the mute button.
+    @ObservationIgnored private var missedSpeech = false
+    /// Pick up where the tutor left off once connected.
+    @ObservationIgnored private var resumesWhenConnected = false
+    /// Hung up because the app left the screen.
+    @ObservationIgnored private var isSuspended = false
+    @ObservationIgnored private var microphoneTask: Task<Void, Never>?
 
-    private var hasGeminiAPIKey: Bool { Keychain.loadKey(.gemini) != nil }
-    private var hasOpenAIAPIKey: Bool { Keychain.loadKey(.openai) != nil }
-
-    // MARK: - Services
-
-    private var session: GeminiLiveSession?
-    private var openAISession: OpenAIRealtimeSession?
-    private let fbBackend = FirebaseLiveBackend()
-    private var recorder: LiveAudioRecorder?
-    private var player: LiveAudioPlayer?
-    // When the mic was opened — playback that starts within a moment of this
-    // is leftover audio from the turn the student just barged in on, not a
-    // reply, and must not trigger the auto mic close.
-    private var micOpenedAt = Date.distantPast
-
-    // Cards streamed to the model as grounding context vs. cards the tutor
-    // has been asked to read aloud — separate sets, because every card
-    // becomes context as it streams in, but reading happens only when the
-    // student flips to it.
-    private var sentCards = Set<String>()
-    private var readCards = Set<String>()
-    // The card most recently spoken about — dedupes repeat updateCards calls
-    // for the same visible card (e.g. when the card list grows underneath it)
-    // while still letting a card be spoken again on every return flip.
-    private var lastSpokenCard: String?
-    private var hasKickedOff = false
-    // Survives reconnects (unlike hasKickedOff): a session rebuilt after an
-    // error should resume the lecture, not re-run the topic introduction.
-    private var hasIntroduced = false
-    private var sentQuiz: String?
-    private var sentAnswer: String?
-    private var sentQuizResult: String?
-    // The most recent updateCards(all:current:) call received while not yet
-    // .connected — replayed once the connection completes (see status'
-    // didSet) instead of being silently dropped.
-    private var pendingCardUpdate: (all: [String], current: String?)?
-    // The last card feed the view gave us, whatever the status at the time.
-    // A reconnect rebuilds the session from scratch, and the view only feeds
-    // cards on appear/flip — without this the tutor would come back connected
-    // but silent until the student flipped a card.
-    private var lastCardFeed: (all: [String], current: String?)?
-    // Set when a live session drops, so the next .connected transition knows
-    // it is a reconnect and should resume the lecture rather than sit idle.
-    private var droppedWhileConnected = false
-    // Set when tutor speech was thrown away because the student had muted —
-    // unmuting has to re-prompt, or the tutor stays silent until the next flip.
-    private var missedAudioWhileMuted = false
-    // Pause tutor audio from the moment the quiz opens until its first
-    // question is injected — the model is usually mid-turn on a card
-    // explanation, and its remaining chunks would talk over the quiz intro.
-    private var suppressAudio = false
-
-    /// Set when Ask interrupts a turn already in progress. Only the OpenAI
-    /// backend can be told to stop generating; Gemini and Firebase keep
-    /// streaming the turn they started, and flushing the player once merely
-    /// clears what had buffered — the narration then carries on audibly
-    /// underneath the student's question.
-    ///
-    /// Scoped to the interrupted turn rather than to "mic is open", because
-    /// Gemini's VAD can decide the question ended and begin *replying* while
-    /// the mic is still open. Dropping that would be fatal: playback never
-    /// starts, so the `onPlaybackStart` auto-close never fires, and the reply
-    /// is discarded with the mic stuck open. Cleared as soon as the backend
-    /// acknowledges the interruption, or when the mic closes.
-    private var droppingInterruptedTurn = false
-
-    /// Whether an arriving tutor chunk should be thrown away rather than played.
-    private var shouldDropTutorAudio: Bool { suppressAudio || droppingInterruptedTurn }
-
-    init(topic: String, readingLevel: ReadingLevel, provider: AIProvider) {
+    init(topic: String, readingLevel: ReadingLevel) {
         self.topic = topic
         self.readingLevel = readingLevel
-        self.preferredProvider = provider
-        self.sessionVoice = LiveTutorPrompts.voice(topic: topic, level: readingLevel)
+        voice = LiveTutorPrompts.voice(topic: topic, level: readingLevel)
+
+        connection.handlers.statusChanged = { [weak self] in self?.statusChanged(to: $0) }
+        connection.handlers.failed = { [weak self] in self?.errorMessage = $0 }
+        connection.handlers.speechStarted = { [weak self] in self?.speechStarted() }
+        connection.handlers.speech = { [weak self] in self?.play($0) }
+        connection.handlers.turnCompleted = { [weak self] in self?.turnCompleted() }
+        connection.handlers.interrupted = { [weak self] in self?.interrupted() }
+        audio.onMicrophone = { [weak self] in self?.connection.sendAudio(base64: $0.base64EncodedString()) }
+        audio.onPlaybackFinished = { [weak self] in self?.speechFinished() }
+        audio.onStopped = { [weak self] in self?.fail($0) }
     }
 
-    // MARK: - Connection
+    private var isConnected: Bool { status == .connected }
+
+    /// Under way, or being connected.
+    private var isLive: Bool {
+        switch status {
+        case .connecting, .connected, .reconnecting: true
+        case .idle, .error: false
+        }
+    }
+
+    // MARK: - Connecting
 
     func connect() {
-        guard status == .idle || status == .error else { return }
-        errorMessage = nil
-
-        // Reconnect-from-error: tear down the previous session and player
-        // first, or each retry leaks a running audio engine and a session
-        // whose callbacks still write into this manager.
-        session?.disconnect()
-        session = nil
-        openAISession?.disconnect()
-        openAISession = nil
-        fbBackend.disconnect()
-        closeMic()
-        player?.stop()
-
-        LiveAudioSession.activate()
-
-        let player = LiveAudioPlayer()
-        player.muted = isMuted
-        // Gemini's raw WebSocket voice benefits from a small makeup gain.
-        // OpenAI Realtime and Firebase output are already normalized.
-        player.gain = hasGeminiAPIKey && preferredProvider != .openai ? 1.5 : 1.0
-        player.onPlaybackStart = { [weak self] in
-            guard let self else { return }
-            if self.isMicOpen, Date().timeIntervalSince(self.micOpenedAt) > 1.0 {
-                self.closeMic()
-                self.backendSendAudioStreamEnd()
-            }
-            if !self.isMuted { self.isSpeaking = true }
-        }
-        player.onPlaybackEnd = { [weak self] in
-            self?.isSpeaking = false
-        }
-        self.player = player
-
-        let systemInstr = LiveTutorPrompts.buildSystemInstruction(topic: topic, level: readingLevel)
-
-        if preferredProvider == .openai, hasOpenAIAPIKey {
-            activeBackend = .openAIWebSocket
-            connectOpenAI(systemInstruction: systemInstr)
-        } else if hasGeminiAPIKey {
-            // Use raw WebSocket → gemini-3.1-flash-live-preview (best quality).
-            activeBackend = .geminiWebSocket
-            connectWebSocket(systemInstruction: systemInstr)
-        } else if hasOpenAIAPIKey {
-            activeBackend = .openAIWebSocket
-            connectOpenAI(systemInstruction: systemInstr)
-        } else {
-            // No API key → use Firebase AI SDK tier.
-            // Requires sign-in (Firebase is account-bound).
-            guard AuthManager.shared.isSignedIn else {
-                errorMessage = "Sign in to use the voice tutor, or add a Gemini or OpenAI API key in Settings."
-                return
-            }
-            guard FirebaseAIClient.isAvailable else {
-                errorMessage = "Firebase isn't set up. Add GoogleService-Info.plist (see FIREBASE.md)."
-                return
-            }
-
-            activeBackend = .firebase
-            connectFirebase(systemInstruction: systemInstr)
-        }
+        // Someone who starts the tutor again wants to hear it.
+        connect(resuming: true)
     }
 
-    private func connectWebSocket(systemInstruction: String) {
-        let session = GeminiLiveSession(callbacks: GeminiLiveCallbacks(
-            onStatusChange: { [weak self] status in
-                guard let self else { return }
-                self.status = status
-                if status == .error { self.isSpeaking = false }
-                if status != .connected {
-                    if self.isMicOpen {
-                        self.errorMessage = "Connection dropped — ask again"
-                    }
-                    self.closeMic()
-                }
-            },
-            onAudioChunk: { [weak self] base64 in
-                guard let self, !self.shouldDropTutorAudio else { return }
-                // Scheduling into a zero-volume player would let the turn play
-                // itself out inaudibly; drop it and remember to re-prompt.
-                guard !self.isMuted else {
-                    self.missedAudioWhileMuted = true
-                    return
-                }
-                self.player?.playChunk(base64)
-            },
-            onTextChunk: nil,
-            onTurnComplete: nil,
-            onInterrupted: { [weak self] in
-                self?.droppingInterruptedTurn = false
-                self?.player?.flush()
-            },
-            onError: { [weak self] message in
-                self?.errorMessage = message
-            }
-        ))
-        self.session = session
-
-        resetSessionState()
-
-        session.connect(
-            systemInstruction: systemInstruction,
-            voice: sessionVoice
-        )
-    }
-
-    private func connectOpenAI(systemInstruction: String) {
-        let session = OpenAIRealtimeSession(callbacks: OpenAIRealtimeCallbacks(
-            onStatusChange: { [weak self] status in
-                guard let self else { return }
-                self.status = status
-                if status == .error { self.isSpeaking = false }
-                if status != .connected {
-                    if self.isMicOpen { self.errorMessage = "Connection dropped — ask again" }
-                    self.closeMic()
-                }
-            },
-            onAudioChunk: { [weak self] base64 in
-                guard let self, !self.shouldDropTutorAudio else { return }
-                self.player?.playChunk(base64)
-            },
-            onTextChunk: nil,
-            onTurnComplete: nil,
-            onInterrupted: { [weak self] in
-                self?.droppingInterruptedTurn = false
-                self?.player?.flush()
-            },
-            onError: { [weak self] message in
-                self?.errorMessage = message
-            }
-        ))
-        self.openAISession = session
-
-        hasKickedOff = false
-        sentCards.removeAll()
-        readCards.removeAll()
-        lastSpokenCard = nil
-        sentQuiz = nil
-        sentAnswer = nil
-        sentQuizResult = nil
-
-        session.connect(instructions: systemInstruction, voice: "marin")
-    }
-
-    private func connectFirebase(systemInstruction: String) {
-        fbBackend.voice = sessionVoice
-        fbBackend.systemInstruction = systemInstruction
-
-        fbBackend.onStatusChange = { [weak self] status in
-            guard let self else { return }
-            self.status = status
-            if status == .error { self.isSpeaking = false }
-            if status != .connected {
-                if self.isMicOpen {
-                    self.errorMessage = "Connection dropped — ask again"
-                }
-                self.closeMic()
-            }
-        }
-        fbBackend.onAudioChunk = { [weak self] data in
-            guard let self, !self.shouldDropTutorAudio else { return }
-            guard !self.isMuted else {
-                self.missedAudioWhileMuted = true
-                return
-            }
-            self.player?.playChunkData(data)
-        }
-        fbBackend.onAudioTurnStarted = { [weak self] in
-            guard let self else { return }
-            if self.isMicOpen, Date().timeIntervalSince(self.micOpenedAt) > 1.0 {
-                self.closeMic()
-            }
-            if !self.isMuted { self.isSpeaking = true }
-        }
-        fbBackend.onInterrupted = { [weak self] in
-            self?.droppingInterruptedTurn = false
-            self?.player?.flush()
-        }
-        fbBackend.onError = { [weak self] message in
-            self?.errorMessage = message
-        }
-
-        resetSessionState()
-
-        fbBackend.connect()
-    }
-
-    /// Clear the per-session send bookkeeping and queue the card the student is
-    /// currently on, so a freshly built session resumes the lecture there.
-    private func resetSessionState() {
-        hasKickedOff = false
-        sentCards.removeAll()
-        readCards.removeAll()
-        lastSpokenCard = nil
-        sentQuiz = nil
-        sentAnswer = nil
-        sentQuizResult = nil
-        droppedWhileConnected = false
-        missedAudioWhileMuted = false
-        pendingCardUpdate = lastCardFeed
-    }
-
-    /// Get the tutor talking again after its speech was cut off — on unmute, or
-    /// once a dropped connection comes back under an otherwise intact session.
-    /// Resumes on whatever the student is actually looking at: an unanswered
-    /// quiz question if one is open, otherwise the visible card.
-    private func resumeSpeaking(_ situation: String) {
-        guard status == .connected, hasKickedOff else { return }
-        player?.flush()
-
-        if let quiz = sentQuiz, sentQuizResult == nil, sentAnswer == nil {
-            backendSendText(
-                "[CURRENT QUIZ QUESTION]\n\(quiz)\n\n\(situation) Read this question out loud again, concisely. Do not reveal the correct answer."
-            )
-        } else if let current = lastCardFeed?.current ?? lastSpokenCard {
-            backendSendText(
-                "[CURRENT CARD]\n\(current)\n\n\(situation) Pick up from this card — do NOT greet me, re-introduce the topic, or start the lecture over. Briefly continue explaining this card's content."
-            )
-        }
-    }
-
-    func disconnect() {
-        session?.disconnect()
-        session = nil
-        openAISession?.disconnect()
-        openAISession = nil
-        fbBackend.disconnect()
-        activeBackend = nil
-        closeMic()
-        player?.stop()
-        player = nil
-        sentCards.removeAll()
-        readCards.removeAll()
-        lastSpokenCard = nil
-        sentQuiz = nil
-        sentAnswer = nil
-        sentQuizResult = nil
-        hasKickedOff = false
-        hasIntroduced = false
-        pendingCardUpdate = nil
-        lastCardFeed = nil
-        status = .idle
-        // After the status write, or its didSet would flag this deliberate
-        // teardown as a dropped connection to resume from.
-        droppedWhileConnected = false
-        missedAudioWhileMuted = false
-        isSpeaking = false
-        LiveAudioSession.deactivate()
-    }
-
-    // MARK: - Unified send helpers
-
-    /// Send context (no model response) to whichever backend is active.
-    private func backendSendContext(_ text: String) {
-        switch activeBackend {
-        case .geminiWebSocket: session?.sendContext(text)
-        case .openAIWebSocket: openAISession?.sendContext(text)
-        case .firebase: fbBackend.sendContext(text)
-        case nil: break
-        }
-    }
-
-    /// Send text that triggers a model response to whichever backend is active.
-    private func backendSendText(_ text: String) {
-        switch activeBackend {
-        case .geminiWebSocket: session?.sendText(text)
-        case .openAIWebSocket: openAISession?.sendText(text)
-        case .firebase: fbBackend.sendText(text)
-        case nil: break
-        }
-    }
-
-    /// Send audio to whichever backend is active.
-    private func backendSendAudio(_ base64: String) {
-        switch activeBackend {
-        case .geminiWebSocket: session?.sendAudio(base64)
-        case .openAIWebSocket: openAISession?.sendAudio(base64)
-        case .firebase: fbBackend.sendAudio(base64Data: base64)
-        case nil: break
-        }
-    }
-
-    private func backendSendAudioStreamEnd() {
-        switch activeBackend {
-        case .geminiWebSocket: session?.sendAudioStreamEnd()
-        case .openAIWebSocket: openAISession?.sendAudioStreamEnd()
-        case .firebase, nil: break
-        }
-    }
-
-    private func backendBeginQuestion() {
-        if activeBackend == .openAIWebSocket {
-            openAISession?.beginQuestion()
-        }
-    }
-
-    // MARK: - Card feed
-
-    /// Called whenever the visible card or the card list changes. Seeds new
-    /// cards as context (pre-kickoff only — Gemini Live ignores clientContent
-    /// seeding once the conversation starts), and reads the visible card
-    /// aloud on the first show and on each flip.
-    func updateCards(all: [String], current: String?) {
-        lastCardFeed = (all, current)
-
-        guard status == .connected else {
-            pendingCardUpdate = (all, current)
+    private func connect(resuming: Bool) {
+        guard !isLive else { return }
+        let key = AISettings.shared.geminiKey
+        guard !key.isEmpty else {
+            errorMessage = AIError.missingAPIKey.errorDescription
             return
         }
+        errorMessage = nil
+        isSuspended = false
+        resumesWhenConnected = resuming
+        connection.connect(
+            apiKey: key, voice: voice,
+            systemInstruction: LiveTutorPrompts.buildSystemInstruction(topic: topic, level: readingLevel))
+    }
 
-        if !hasKickedOff {
-            for (index, card) in all.enumerated() where !sentCards.contains(card) {
-                sentCards.insert(card)
-                backendSendContext("[CARD \(index + 1) CONTENT]\n\(card)")
-            }
-        }
+    /// Hang up. Safe at any time.
+    func disconnect() {
+        isSuspended = false
+        connection.disconnect()
+    }
 
-        guard let current, current != lastSpokenCard else { return }
-        lastSpokenCard = current
-        let isRevisit = readCards.contains(current)
-        readCards.insert(current)
-        sentCards.insert(current)
+    private func fail(_ message: String) {
+        connection.disconnect()
+        errorMessage = message
+        // Shows the button to reconnect.
+        status = .error
+    }
 
-        if !hasKickedOff {
-            hasKickedOff = true
-            let resuming = hasIntroduced
-            hasIntroduced = true
-            // Small delay to let the seeded context settle.
-            Task { [weak self] in
-                try? await Task.sleep(for: .milliseconds(500))
-                guard let self, self.status == .connected else { return }
-                if resuming {
-                    self.backendSendText(
-                        "[RECONNECTED MID-LECTURE — CURRENT CARD]\n\(current)\n\nThe voice connection dropped and was just restored partway through this lecture. Pick up naturally from this card — do NOT re-introduce the topic, greet me, or start over. Briefly continue explaining this card's content."
-                    )
-                } else {
-                    self.backendSendText(
-                        "[FIRST CARD]\n\(current)\n\nBegin now. Start by giving a brief, enthusiastic introduction to the topic, then explain the content of this first card. Keep it conversational and engaging. Do NOT greet me or say hello."
-                    )
-                }
-            }
-        } else {
-            // Cut off the previous card's audio so the tutor tracks the flip
-            // immediately instead of queueing behind stale speech.
-            player?.flush()
-            if isRevisit {
-                backendSendText(
-                    "[CURRENT CARD — the student flipped back to this card]\n\(current)\n\nThe student returned to this card to review it. Briefly recap its key point in a fresh way — one or two sentences, don't repeat your earlier explanation word for word."
-                )
-            } else {
-                backendSendText(
-                    "[CURRENT CARD — the student just flipped to this card]\n\(current)\n\nThe student just moved to this card. Explain its content naturally, building on what you've already covered. Keep it brief and conversational."
-                )
-            }
+    /// iOS stops the audio and the connection of an app that isn't on screen, so hang up
+    /// properly.
+    func suspend() {
+        guard isLive else { return }
+        let wasCutOff = isSpeaking || isReplyDue
+        disconnect()
+        isSuspended = true
+        resumesWhenConnected = wasCutOff
+    }
+
+    func resumeAfterSuspension() {
+        guard isSuspended else { return }
+        connect(resuming: resumesWhenConnected)
+    }
+
+    private func statusChanged(to status: LiveSessionStatus) {
+        self.status = status
+        switch status {
+        case .connecting:
+            break
+        case .connected:
+            errorMessage = nil
+            connected()
+        case .reconnecting:
+            resumesWhenConnected = resumesWhenConnected || isSpeaking || isReplyDue
+            if isMicOpen { errorMessage = "Connection dropped — ask again" }
+            quiet()
+        case .idle, .error:
+            quiet()
+            audio.stop()
         }
     }
 
-    // MARK: - Quiz feed
+    private func quiet() {
+        microphoneTask?.cancel()
+        closeMic()
+        audio.flush()
+        isSpeaking = false
+        isReplyDue = false
+    }
+
+    private func connected() {
+        do {
+            try audio.start()
+        } catch {
+            Log.error(.liveAudio, "Couldn't start: \(error.localizedDescription)")
+            fail("The voice tutor couldn't use the speaker.")
+            return
+        }
+        if !connection.remembersConversation { feed.startOver() }
+
+        let resumes = resumesWhenConnected
+        resumesWhenConnected = false
+        if let prompt = pendingPrompt {
+            say(prompt)
+        } else if !isInQuiz, let prompt = feed.takePrompt() {
+            say(prompt)
+        } else if resumes {
+            resume(because: "The voice connection dropped for a moment and is back.")
+        } else {
+            sendContext()
+        }
+    }
+
+    // MARK: - Talking
+
+    /// Have the tutor respond to something, instead of whatever it's saying now.
+    private func say(_ prompt: String) {
+        guard isConnected else {
+            pendingPrompt = prompt
+            return
+        }
+        pendingPrompt = nil
+        isHeld = false
+        // A question that wasn't finished is dropped.
+        closeMic()
+        stopTalking()
+        sendContext()
+        isReplyDue = true
+        connection.sendText(prompt)
+    }
+
+    private func stopTalking() {
+        connection.discardTurn()
+        audio.flush()
+        isSpeaking = false
+    }
+
+    private func sendContext() {
+        if let context = feed.takeContext() { connection.sendContext(context) }
+    }
+
+    /// Get the tutor talking again after it was cut off, about what the student is
+    /// looking at.
+    private func resume(because situation: String) {
+        switch subject {
+        case .card:
+            if !isInQuiz, let prompt = feed.resumePrompt(because: situation) { say(prompt) }
+        case .question(let question):
+            say("[CURRENT QUIZ QUESTION]\n\(question)\n\n\(situation) Read this question out loud again, concisely. Do not reveal the correct answer.")
+        case .remark:
+            break
+        }
+    }
+
+    private func speechStarted() {
+        isReplyDue = false
+        // The tutor is answering, so the question is over.
+        closeMic()
+    }
+
+    private func play(_ speech: Data) {
+        if isMuted {
+            missedSpeech = true
+            return
+        }
+        guard !isHeld else { return }
+        if !isSpeaking {
+            isSpeaking = true
+            audio.beginTurn()
+        }
+        audio.play(speech)
+    }
+
+    private func turnCompleted() {
+        isReplyDue = false
+        audio.completeTurn()
+    }
+
+    private func interrupted() {
+        audio.flush()
+        isSpeaking = false
+    }
+
+    private func speechFinished() {
+        isSpeaking = false
+        connection.finishTurn()
+        // Only between turns. New text can cut off whoever is speaking.
+        if !isMicOpen, !isReplyDue { sendContext() }
+    }
+
+    // MARK: - Cards
+
+    /// Follows the student through the lecture.
+    /// - Parameter cards: Only the ones that are completely written.
+    func updateCards(_ cards: [String], current: Int) {
+        feed.update(cards: cards, current: current)
+        guard isConnected, !isInQuiz, let prompt = feed.takePrompt() else { return }
+        subject = .card
+        say(prompt)
+    }
+
+    // MARK: - Quiz
 
     func quizStateChanged(isActive: Bool) {
+        isInQuiz = isActive
+        // Nothing said about the lecture so far should be heard over the quiz, and the
+        // other way around.
+        pendingPrompt = nil
+        subject = isActive ? .remark : .card
+        isHeld = isActive
         if isActive {
-            suppressAudio = true
-            player?.flush()
-            isSpeaking = false
-        } else {
-            // Quiz closed/dismissed — let card audio flow again.
-            suppressAudio = false
+            closeMic()
+            stopTalking()
         }
     }
 
-    func quizQuestionShown(_ context: String) {
-        guard status == .connected, sentQuiz != context else { return }
-        sentQuiz = context
-        sentAnswer = nil
-        // The quiz has actually started — lift the intro suppression and drop
-        // any stale buffered speech so the tutor comes back on the question.
-        suppressAudio = false
-        player?.flush()
-        backendSendText(
-            "[QUIZ QUESTION]\n\(context)\n\nA quiz question has appeared! Read it out loud engagingly and let the student think about the answer. Do not reveal the correct answer."
-        )
+    func quizQuestionShown(_ question: String) {
+        subject = .question(question)
+        say("[QUIZ QUESTION]\n\(question)\n\nA quiz question has appeared! Read it out loud engagingly and let the student think about the answer. Do not reveal the correct answer.")
     }
 
-    func answerGiven(_ context: String) {
-        guard status == .connected, sentAnswer != context else { return }
-        sentAnswer = context
-        player?.flush()
-        backendSendText(
-            "\(context)\n\nReact to how the student answered. Be concise — one or two sentences. Be encouraging if correct, gently corrective if wrong. Then stop and wait for the next question."
-        )
+    func answerGiven(_ answer: String) {
+        subject = .remark
+        say("\(answer)\n\nReact to how the student answered. Be concise — one or two sentences. Be encouraging if correct, gently corrective if wrong. Then stop and wait for the next question.")
     }
 
-    func quizFinished(_ context: String) {
-        guard status == .connected, sentQuizResult != context else { return }
-        sentQuizResult = context
-        player?.flush()
-        backendSendText(
-            "\(context)\n\nThe quiz has ended and the student is looking at their scorecard. Give a short closing remark on their overall performance — celebrate a strong score, or be warm and encouraging about trying again if they struggled. Two sentences at most, then stop."
-        )
+    func quizFinished(_ result: String) {
+        subject = .remark
+        say("\(result)\n\nThe quiz has ended and the student is looking at their scorecard. Give a short closing remark on their overall performance — celebrate a strong score, or be warm and encouraging about trying again if they struggled. Two sentences at most, then stop.")
     }
 
-    // MARK: - Mic
+    // MARK: - Asking a question
 
     func toggleMic() {
-        guard status == .connected else { return }
         if isMicOpen {
-            // OpenAI rejects a commit holding under 100ms of audio, so a
-            // double-tap on Ask would otherwise raise an error for a turn
-            // that has nothing in it anyway.
-            let captured = Date().timeIntervalSince(micOpenedAt)
             closeMic()
-            guard captured > 0.2 else { return }
-            // Commit the user's turn — without this, VAD waits forever for
-            // trailing silence that never arrives once the stream stops.
-            backendSendAudioStreamEnd()
         } else {
-            Task { [weak self] in
-                guard await LiveAudioRecorder.requestPermission() else {
-                    self?.errorMessage = "Microphone access denied"
-                    return
-                }
-                guard let self, self.status == .connected else { return }
-                do {
-                    // Opening the mic is an explicit "my turn" — stop the
-                    // tutor's speech so it isn't talking into the open mic,
-                    // and duck any reply audio while the mic stays open.
-                    // This has to happen *before* capture starts: chunks
-                    // appended ahead of the buffer clear would be wiped, and
-                    // the tail of the narration would land in the question.
-                    // Only a turn that is actually mid-flight needs muzzling.
-                    // Arming this when the tutor is already silent would drop
-                    // the answer to the question being asked.
-                    self.droppingInterruptedTurn = self.isSpeaking
-                    self.player?.flush()
-                    self.backendBeginQuestion()
-                    self.player?.ducked = true
+            openMic()
+        }
+    }
 
-                    let recorder = LiveAudioRecorder(sampleRate: self.activeBackend == .openAIWebSocket ? 24_000 : 16_000)
-                    try recorder.start { [weak self] base64 in
-                        Task { @MainActor in
-                            self?.backendSendAudio(base64)
-                        }
-                    }
-                    self.recorder = recorder
-                    self.errorMessage = nil
-                    self.isMicOpen = true
-                    self.micOpenedAt = Date()
-                } catch {
-                    // Capture never opened, so undo the ducking the turn
-                    // setup applied — otherwise replies stay quiet for good.
-                    self.player?.ducked = false
-                    self.errorMessage = error.localizedDescription
-                }
+    private func openMic() {
+        guard isConnected else { return }
+        microphoneTask?.cancel()
+        microphoneTask = Task { [weak self] in
+            guard await AVAudioApplication.requestRecordPermission() else {
+                self?.errorMessage = "Turn on the microphone in the Settings app"
+                return
+            }
+            guard !Task.isCancelled, let self, isConnected, !isMicOpen else { return }
+            // Asking means wanting to hear the answer.
+            missedSpeech = false
+            isMuted = false
+            // It's the student's turn now. The tutor's may still be arriving, or about to.
+            connection.discardTurn(evenIfNotStarted: isReplyDue)
+            isReplyDue = false
+            audio.flush()
+            isSpeaking = false
+            do {
+                try audio.openMicrophone()
+                isMicOpen = true
+                errorMessage = nil
+            } catch {
+                Log.error(.liveAudio, "Couldn't open the microphone: \(error.localizedDescription)")
+                errorMessage = "The microphone isn't available"
             }
         }
     }
 
     private func closeMic() {
-        recorder?.stop()
-        recorder = nil
+        guard isMicOpen else { return }
+        audio.closeMicrophone()
         isMicOpen = false
-        player?.ducked = false
-        // Backstop: a backend that never acknowledged the interruption must
-        // not leave the answer muted once the student has finished asking.
-        droppingInterruptedTurn = false
+        connection.endAudio()
     }
 }

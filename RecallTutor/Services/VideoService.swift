@@ -1,12 +1,12 @@
 import AVFoundation
 import CryptoKit
 import Foundation
+import RecallTutorCore
 import UIKit
 
 /// Generates short educational videos (30 s / 1 min / 3 min) from lecture content.
 ///
-/// Pipeline: Gemini script → N× 8 s Veo segments (chained) → concatenate → TTS → mux.
-/// Port of VeoClip's veo.service.ts + mux.service.ts to native iOS.
+/// Pipeline: Gemini script → N× 10 s Gemini Omni scenes (chained) → concatenate → TTS → mux.
 enum VideoService {
 
     // MARK: - Types
@@ -29,32 +29,20 @@ enum VideoService {
     }
 
     enum VideoError: LocalizedError {
-        case noAPIKey
-        case apiError(Int, String)
         case timeout(segment: Int)
-        case noVideoData(segment: Int)
-        case filtered(String)
         case exportFailed(String)
         case scriptGenerationFailed
-        case lastFrameExtractionFailed
-        case ttsFailed
 
         var errorDescription: String? {
             switch self {
-            case .noAPIKey: "No Gemini API key configured"
-            case .apiError(let code, let msg): "API error (\(code)): \(msg)"
             case .timeout(let seg): "Segment \(seg + 1) generation timed out"
-            case .noVideoData(let seg): "No video data for segment \(seg + 1)"
-            case .filtered(let reason): "Content filtered: \(reason)"
             case .exportFailed(let msg): "Video export failed: \(msg)"
             case .scriptGenerationFailed: "Failed to generate narration script"
-            case .lastFrameExtractionFailed: "Failed to extract frame for chaining"
-            case .ttsFailed: "Voiceover generation failed"
             }
         }
     }
 
-    /// User-selectable clip length. Veo segments are a fixed 8 s, so each
+    /// User-selectable clip length. Scenes are a fixed 10 s, so each
     /// option maps to a segment count; narration pacing scales with it.
     enum ClipLength: String, CaseIterable, Identifiable {
         case thirtySeconds
@@ -73,9 +61,9 @@ enum VideoService {
 
         var segmentCount: Int {
             switch self {
-            case .thirtySeconds: 4   // 32 s
-            case .oneMinute: 8       // 64 s
-            case .threeMinutes: 23   // 184 s
+            case .thirtySeconds: 3
+            case .oneMinute: 6
+            case .threeMinutes: 18
             }
         }
 
@@ -98,13 +86,10 @@ enum VideoService {
 
     // MARK: - Constants
 
-    private static let baseURL = "https://generativelanguage.googleapis.com/v1beta"
-    private static let veoModel = "veo-3.1-fast-generate-preview"
-    private static let geminiModel = GeminiModels.chat
-    fileprivate static let segmentDuration = 8  // seconds (Veo max)
-    private static let pollInterval: TimeInterval = 15
-    private static let maxPollsPerSegment = 40  // 10 min max per segment
-    /// Ceiling on simultaneous Veo jobs in fast mode — enough to cut the
+    fileprivate static let segmentDuration = 10  // seconds (Omni does 3 to 15)
+    private static let pollInterval: Duration = .seconds(10)
+    private static let maxPollsPerSegment = 60  // 10 min max per segment
+    /// Ceiling on simultaneous scenes in fast mode — enough to cut the
     /// wall clock substantially without tripping per-project rate limits.
     private static let maxConcurrentSegments = 3
 
@@ -127,12 +112,10 @@ enum VideoService {
         fastGeneration: Bool = false,
         onStatus: @MainActor @Sendable @escaping (Status) -> Void
     ) async throws -> URL {
-        guard let apiKey = Keychain.loadKey(.gemini) else {
-            throw VideoError.noAPIKey
-        }
+        let client = await AISettings.shared.client
 
         // Keep running while minimized for as long as iOS allows. When the
-        // grant expires the app suspends (Veo keeps rendering server-side)
+        // grant expires the app suspends (Google keeps rendering)
         // and polling resumes where it left off on foreground.
         let bgTask = await MainActor.run { BackgroundTaskGuard(name: "LectureVideoGeneration") }
         defer { bgTask.end() }
@@ -140,7 +123,7 @@ enum VideoService {
         // Same lecture + length → same video; serve the cached render instantly.
         let cachedURL = cacheURL(for: cards, length: length, fastGeneration: fastGeneration)
         if FileManager.default.fileExists(atPath: cachedURL.path) {
-            print("[VideoService] Cache hit: \(cachedURL.lastPathComponent)")
+            Log.info(.video, "Cache hit: \(cachedURL.lastPathComponent)")
             await onStatus(.complete)
             return cachedURL
         }
@@ -162,9 +145,9 @@ enum VideoService {
         do {
             // ── Step 1: Generate narration script + scene prompts ──────────
             await onStatus(.preparingScript)
-            let script = try await generateScript(cards: cards, length: length, apiKey: apiKey)
+            let script = try await generateScript(cards: cards, length: length, client: client)
 
-            // ── Step 2: Generate the Veo segments ──────────────────────────
+            // ── Step 2: Generate the scenes ───────────────────────────────
             let scenes = Array(script.scenes.prefix(length.segmentCount))
             let segmentURLs = try await (
                 fastGeneration
@@ -173,7 +156,7 @@ enum VideoService {
                         referenceImage: referenceImage,
                         totalSegments: length.segmentCount,
                         outputDir: tempDir,
-                        apiKey: apiKey,
+                        client: client,
                         onStatus: onStatus
                     )
                     : generateSegmentsChained(
@@ -181,7 +164,7 @@ enum VideoService {
                         referenceImage: referenceImage,
                         totalSegments: length.segmentCount,
                         outputDir: tempDir,
-                        apiKey: apiKey,
+                        client: client,
                         onStatus: onStatus
                     )
             )
@@ -196,7 +179,7 @@ enum VideoService {
             await onStatus(.generatingVoiceover)
             let audioURL = try await generateVoiceover(
                 script: script.narrationScript,
-                apiKey: apiKey,
+                client: client,
                 outputDir: tempDir
             )
 
@@ -286,7 +269,7 @@ enum VideoService {
     // MARK: - Step 1: Script generation
 
     /// Use Gemini to create a narration script + per-segment scene descriptions.
-    private static func generateScript(cards: [String], length: ClipLength, apiKey: String) async throws -> VideoScript {
+    private static func generateScript(cards: [String], length: ClipLength, client: GeminiClient) async throws -> VideoScript {
         let lectureContent = cards.joined(separator: "\n\n")
         let summary = String(lectureContent.prefix(3000))
 
@@ -297,7 +280,7 @@ enum VideoService {
         \(length.seconds) seconds of natural speech — it must not run over. \
         It should be engaging, clear, and educational — like a documentary narrator.
 
-        2. Exactly \(length.segmentCount) scene descriptions for 8-second video segments. Each scene \
+        2. Exactly \(length.segmentCount) scene descriptions for \(segmentDuration)-second video segments. Each scene \
         should visually illustrate part of the narration with cinematic motion. \
         Describe camera movements, subjects, and visual style. The scenes must be purely \
         visual with ambient sound only: no dialogue, speech, singing, or quoted text, and \
@@ -307,72 +290,32 @@ enum VideoService {
 
         Lecture content:
         \(summary)
-
-        Return ONLY valid JSON (no markdown fences) with this structure:
-        {
-          "narrationScript": "The full narration text...",
-          "scenes": [
-            {"prompt": "Scene 1 description..."},
-            {"prompt": "Scene 2 description..."}
-          ]
-        }
         """
 
-        let url = URL(string: "\(baseURL)/models/\(geminiModel):generateContent")!
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue(apiKey, forHTTPHeaderField: "x-goog-api-key")
-        request.timeoutInterval = 30
-
-        let body: [String: Any] = [
-            "contents": [["parts": [["text": prompt]]]],
-            "generationConfig": [
-                "responseMimeType": "application/json",
-                "temperature": 0.7,
-            ]
-        ]
-        request.httpBody = try JSONSerialization.data(withJSONObject: body)
-
-        let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
-            let body = String(data: data, encoding: .utf8) ?? ""
-            throw VideoError.apiError(
-                (response as? HTTPURLResponse)?.statusCode ?? 0,
-                String(body.prefix(300))
-            )
-        }
-
-        // Parse Gemini response → extract text → decode JSON
-        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let candidates = json["candidates"] as? [[String: Any]],
-              let content = candidates.first?["content"] as? [String: Any],
-              let parts = content["parts"] as? [[String: Any]]
-        else {
-            print("[VideoService] Unexpected script response: \(String(data: data, encoding: .utf8)?.prefix(500) ?? "nil")")
+        let schema = """
+            {
+              "type": "object",
+              "properties": {
+                "narrationScript": {"type": "string", "description": "The full narration text"},
+                "scenes": {
+                  "type": "array",
+                  "minItems": \(length.segmentCount),
+                  "maxItems": \(length.segmentCount),
+                  "items": {
+                    "type": "object",
+                    "properties": {"prompt": {"type": "string", "description": "The scene description"}},
+                    "required": ["prompt"]
+                  }
+                }
+              },
+              "required": ["narrationScript", "scenes"]
+            }
+            """
+        let text = try await client.generate(GenerationRequest(prompt: prompt, schema: schema))
+        guard let script = try? JSONDecoder().decode(VideoScript.self, from: Data(text.utf8)), !script.scenes.isEmpty else {
+            Log.error(.video, "The script didn't decode: \(text.prefix(500))")
             throw VideoError.scriptGenerationFailed
         }
-
-        // Join every text part — thinking models may split output — and
-        // strip code fences Gemini sometimes adds despite instructions.
-        var text = parts.compactMap { $0["text"] as? String }.joined()
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        if text.hasPrefix("```") {
-            text = text
-                .replacingOccurrences(of: "```json", with: "")
-                .replacingOccurrences(of: "```", with: "")
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-        }
-
-        guard let scriptData = text.data(using: .utf8),
-              let script = try? JSONDecoder().decode(VideoScript.self, from: scriptData)
-        else {
-            print("[VideoService] Script JSON didn't decode: \(text.prefix(500))")
-            throw VideoError.scriptGenerationFailed
-        }
-
-        print("[VideoService] Script generated: \(script.narrationScript.prefix(100))…")
-        print("[VideoService] Scene count: \(script.scenes.count)")
         return script
     }
 
@@ -385,7 +328,7 @@ enum VideoService {
         referenceImage: UIImage?,
         totalSegments: Int,
         outputDir: URL,
-        apiKey: String,
+        client: GeminiClient,
         onStatus: @MainActor @Sendable @escaping (Status) -> Void
     ) async throws -> [URL] {
         var segmentURLs: [URL] = []
@@ -399,7 +342,7 @@ enum VideoService {
                 referenceJPEG: seedJPEG,
                 segmentIndex: i,
                 outputDir: outputDir,
-                apiKey: apiKey,
+                client: client,
                 onPoll: { poll in
                     await MainActor.run {
                         onStatus(.generatingSegment(
@@ -416,7 +359,7 @@ enum VideoService {
                 seedJPEG = (try? await extractLastFrame(from: segmentURL))?
                     .jpegData(compressionQuality: 0.85)
                 if seedJPEG == nil {
-                    print("[VideoService] Warning: couldn't extract last frame for segment \(i), next segment won't be chained")
+                    Log.info(.video, "Warning: couldn't extract last frame for segment \(i), next segment won't be chained")
                 }
             }
         }
@@ -428,14 +371,14 @@ enum VideoService {
     /// one after another. Every segment is seeded with the same card
     /// illustration to hold a common look — but the cuts between scenes are
     /// visible, which is the consistency the toggle trades away.
-    /// Concurrency is capped so a 3-minute lecture doesn't fire 23 Veo jobs
+    /// Concurrency is capped so a 3-minute lecture doesn't start 18 scenes
     /// at once and trip rate limits.
     private static func generateSegmentsConcurrently(
         scenes: [VideoScript.Scene],
         referenceImage: UIImage?,
         totalSegments: Int,
         outputDir: URL,
-        apiKey: String,
+        client: GeminiClient,
         onStatus: @MainActor @Sendable @escaping (Status) -> Void
     ) async throws -> [URL] {
         let seedJPEG = referenceImage?.jpegData(compressionQuality: 0.85)
@@ -455,7 +398,7 @@ enum VideoService {
                         referenceJPEG: seedJPEG,
                         segmentIndex: index,
                         outputDir: outputDir,
-                        apiKey: apiKey,
+                        client: client,
                         onPoll: { poll in await progress.record(segment: index, poll: poll) }
                     )
                     return (index, url)
@@ -482,14 +425,14 @@ enum VideoService {
     }
 
     /// Runs one segment, falling back to a deliberately safe abstract prompt
-    /// if the scene trips Veo's content filter, so a single rejected scene
+    /// if the scene trips the content filter, so a single rejected scene
     /// doesn't sink the whole run.
     private static func generateSegmentWithSafeRetry(
         prompt: String,
         referenceJPEG: Data?,
         segmentIndex: Int,
         outputDir: URL,
-        apiKey: String,
+        client: GeminiClient,
         onPoll: @Sendable @escaping (Int) async -> Void
     ) async throws -> URL {
         do {
@@ -498,11 +441,11 @@ enum VideoService {
                 referenceJPEG: referenceJPEG,
                 segmentIndex: segmentIndex,
                 outputDir: outputDir,
-                apiKey: apiKey,
+                client: client,
                 onPoll: onPoll
             )
-        } catch VideoError.filtered(let reason) {
-            print("[VideoService] Segment \(segmentIndex + 1) filtered (\(reason)); retrying with sanitized prompt")
+        } catch AIError.blocked {
+            Log.info(.video, "Scene \(segmentIndex + 1) was blocked. Trying a plain one.")
             return try await generateSingleSegment(
                 prompt: """
                 A slow cinematic camera drift through an abstract, softly lit \
@@ -512,7 +455,7 @@ enum VideoService {
                 referenceJPEG: referenceJPEG,
                 segmentIndex: segmentIndex,
                 outputDir: outputDir,
-                apiKey: apiKey,
+                client: client,
                 onPoll: onPoll
             )
         }
@@ -557,180 +500,40 @@ enum VideoService {
         }
     }
 
-    // MARK: - Single Veo segment generation
+    // MARK: - Single scene
 
-    /// Generate one 8-second video segment via the Gemini Veo API.
-    /// Ported from veo.service.ts:generateVideoGemini (lines 218–348).
     private static func generateSingleSegment(
         prompt: String,
         referenceJPEG: Data?,
         segmentIndex: Int,
         outputDir: URL,
-        apiKey: String,
+        client: GeminiClient,
         onPoll: @Sendable @escaping (Int) async -> Void
     ) async throws -> URL {
         await onPoll(0)
+        let id = try await client.startVideo(
+            prompt: referenceJPEG == nil ? prompt : "Start the video from this image. \(prompt)",
+            firstFrame: referenceJPEG, seconds: segmentDuration)
 
-        // Build request body — Gemini Veo uses instances/parameters, and the
-        // seed image rides along as inlineData on the instance.
-        var instance: [String: Any] = ["prompt": prompt]
-
-        if let imageData = referenceJPEG {
-            instance["image"] = [
-                "bytesBase64Encoded": imageData.base64EncodedString(),
-                "mimeType": "image/jpeg",
-            ]
-        }
-
-        let body: [String: Any] = [
-            "instances": [instance],
-            "parameters": [
-                "durationSeconds": segmentDuration,
-                "aspectRatio": "9:16",
-                "personGeneration": "allow_all",
-            ] as [String: Any]
-        ]
-
-        // Submit generation request
-        let url = URL(string: "\(baseURL)/models/\(veoModel):predictLongRunning")!
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue(apiKey, forHTTPHeaderField: "x-goog-api-key")
-        request.timeoutInterval = 30
-        request.httpBody = try JSONSerialization.data(withJSONObject: body)
-
-        let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
-            let errorText = String(data: data, encoding: .utf8) ?? ""
-            throw VideoError.apiError(
-                (response as? HTTPURLResponse)?.statusCode ?? 0,
-                String(errorText.prefix(300))
-            )
-        }
-
-        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let operationName = json["name"] as? String else {
-            throw VideoError.apiError(0, "No operation name in Veo response")
-        }
-
-        print("[VideoService] Segment \(segmentIndex + 1) LRO: \(operationName)")
-
-        // Poll for completion (GET on operation URL — Gemini API pattern)
-        for i in 0..<Self.maxPollsPerSegment {
-            try await Task.sleep(nanoseconds: UInt64(Self.pollInterval * 1_000_000_000))
-            try Task.checkCancellation()
-
-            await onPoll(i + 1)
-
-            let pollURL = URL(string: "\(baseURL)/\(operationName)")!
-            var pollRequest = URLRequest(url: pollURL)
-            pollRequest.httpMethod = "GET"
-            pollRequest.setValue(apiKey, forHTTPHeaderField: "x-goog-api-key")
-            pollRequest.timeoutInterval = 30
-
-            guard let (pollData, pollResp) = try? await URLSession.shared.data(for: pollRequest),
-                  let pollHttp = pollResp as? HTTPURLResponse,
-                  pollHttp.statusCode == 200,
-                  let pollJson = try? JSONSerialization.jsonObject(with: pollData) as? [String: Any]
-            else {
-                print("[VideoService] Segment \(segmentIndex + 1) poll \(i + 1) failed, retrying…")
-                continue
-            }
-
-            guard let done = pollJson["done"] as? Bool, done else {
-                print("[VideoService] Segment \(segmentIndex + 1) poll \(i + 1)/\(Self.maxPollsPerSegment) — running…")
-                continue
-            }
-
-            if let error = pollJson["error"] as? [String: Any] {
-                let msg = (error["message"] as? String) ?? "Unknown error"
-                throw VideoError.apiError(0, msg)
-            }
-
-            // Veo nests its payload one level down, under generateVideoResponse.
-            let outer = pollJson["response"] as? [String: Any] ?? [:]
-            let resp = outer["generateVideoResponse"] as? [String: Any] ?? outer
-
-            if let filterCount = resp["raiMediaFilteredCount"] as? Int, filterCount > 0 {
-                let reason = (resp["raiMediaFilteredReasons"] as? [String])?.first
-                    ?? "Content filtered by safety"
-                throw VideoError.filtered(reason)
-            }
-
-            let segmentURL = outputDir.appendingPathComponent("segment_\(segmentIndex).mp4")
-
-            guard let sample = (resp["generatedSamples"] as? [[String: Any]])?.first,
-                  let video = sample["video"] as? [String: Any] else {
-                throw VideoError.noVideoData(segment: segmentIndex)
-            }
-
-            // The API hands back a URI to fetch, not the bytes themselves.
-            if let uri = video["uri"] as? String {
-                let videoData = try await downloadVideo(uri: uri, apiKey: apiKey, segmentIndex: segmentIndex)
-                try videoData.write(to: segmentURL)
-                print("[VideoService] Segment \(segmentIndex + 1) saved (\(videoData.count) bytes)")
-                return segmentURL
-            }
-
-            // Some responses inline the bytes instead; accept either.
-            guard let base64 = (video["videoBytes"] as? String) ?? (video["bytesBase64Encoded"] as? String),
-                  let videoData = Data(base64Encoded: base64) else {
-                throw VideoError.noVideoData(segment: segmentIndex)
-            }
-
-            try videoData.write(to: segmentURL)
-            print("[VideoService] Segment \(segmentIndex + 1) saved (\(videoData.count) bytes)")
-            return segmentURL
-        }
-
-        throw VideoError.timeout(segment: segmentIndex)
-    }
-
-    /// Fetch the rendered segment from the file URI Veo returns.
-    /// The URI is not pre-signed; it needs the API key like any other call.
-    private static func downloadVideo(uri: String, apiKey: String, segmentIndex: Int) async throws -> Data {
-        guard let url = URL(string: uri) else {
-            throw VideoError.noVideoData(segment: segmentIndex)
-        }
-
-        var request = URLRequest(url: url)
-        request.httpMethod = "GET"
-        request.setValue(apiKey, forHTTPHeaderField: "x-goog-api-key")
-        request.timeoutInterval = 120
-
-        // Retry: a download in flight when the app suspends fails on resume.
-        var lastError: Error = VideoError.noVideoData(segment: segmentIndex)
-        for attempt in 1...3 {
+        for poll in 1...maxPollsPerSegment {
+            try await Task.sleep(for: pollInterval)
+            await onPoll(poll)
             do {
-                let (data, response) = try await URLSession.shared.data(for: request)
-                guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
-                    throw VideoError.apiError(
-                        (response as? HTTPURLResponse)?.statusCode ?? 0,
-                        "Failed to download segment \(segmentIndex + 1)"
-                    )
-                }
-                guard !data.isEmpty else {
-                    throw VideoError.noVideoData(segment: segmentIndex)
-                }
-                return data
-            } catch is CancellationError {
-                throw CancellationError()
-            } catch {
-                lastError = error
-                print("[VideoService] Segment \(segmentIndex + 1) download attempt \(attempt) failed: \(error.localizedDescription)")
-                if attempt < 3 {
-                    try await Task.sleep(nanoseconds: 2_000_000_000)
-                }
+                guard let video = try await client.video(id: id) else { continue }
+                let url = outputDir.appendingPathComponent("segment_\(segmentIndex).mp4")
+                try video.write(to: url)
+                return url
+            } catch let error as URLError where error.code != .cancelled {
+                // Expected when the app was suspended while waiting. Ask again.
+                Log.info(.video, "Couldn't ask about scene \(segmentIndex + 1): \(error.localizedDescription)")
             }
         }
-        throw lastError
+        throw VideoError.timeout(segment: segmentIndex)
     }
 
     // MARK: - Step 2b: Extract last frame for chaining
 
     /// Extract the last frame from a video segment for chaining.
-    /// Equivalent to VeoClip's mux.service.ts extractLastFrame (ffmpeg -sseof).
     private static func extractLastFrame(from videoURL: URL) async throws -> UIImage {
         let asset = AVURLAsset(url: videoURL)
         let duration = try await asset.load(.duration)
@@ -748,7 +551,6 @@ enum VideoService {
     // MARK: - Step 3: Concatenate segments
 
     /// Stitch all segment videos into one continuous video.
-    /// iOS equivalent of VeoClip's mux.service.ts concat (ffmpeg concat demuxer).
     private static func concatenateSegments(_ segmentURLs: [URL], outputDir: URL) async throws -> URL {
         let composition = AVMutableComposition()
         guard let videoTrack = composition.addMutableTrack(
@@ -788,88 +590,23 @@ enum VideoService {
             throw VideoError.exportFailed(exportSession.error?.localizedDescription ?? "Unknown")
         }
 
-        print("[VideoService] Concatenated \(segmentURLs.count) segments → \(outputURL.lastPathComponent)")
+        Log.info(.video, "Concatenated \(segmentURLs.count) segments → \(outputURL.lastPathComponent)")
         return outputURL
     }
 
     // MARK: - Step 4: TTS voiceover
 
-    /// Render narration text to an audio file using Gemini TTS API.
-    /// Uses gemini-3.1-flash-tts-preview to generate 24kHz PCM16LE audio.
-    private static func generateVoiceover(script: String, apiKey: String, outputDir: URL) async throws -> URL {
-        let model = "gemini-3.1-flash-tts-preview"
-        let url = URL(string: "\(baseURL)/models/\(model):generateContent")!
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue(apiKey, forHTTPHeaderField: "x-goog-api-key")
-        request.timeoutInterval = 60
-
-        let body: [String: Any] = [
-            "contents": [["role": "user", "parts": [["text": script]]]],
-            "generationConfig": [
-                "responseModalities": ["AUDIO"],
-                "speechConfig": [
-                    "voiceConfig": [
-                        "prebuiltVoiceConfig": ["voiceName": "Kore"]
-                    ]
-                ]
-            ]
-        ]
-        request.httpBody = try JSONSerialization.data(withJSONObject: body)
-
-        let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
-            throw VideoError.ttsFailed
-        }
-
-        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let candidates = json["candidates"] as? [[String: Any]],
-              let content = candidates.first?["content"] as? [String: Any],
-              let parts = content["parts"] as? [[String: Any]],
-              let inlineData = parts.first(where: { $0["inlineData"] != nil })?["inlineData"] as? [String: Any],
-              let base64 = inlineData["data"] as? String,
-              let pcmData = Data(base64Encoded: base64)
-        else {
-            throw VideoError.ttsFailed
-        }
-
-        let audioURL = outputDir.appendingPathComponent("voiceover.wav")
-        // 24kHz PCM16 mono, interleaved (WAV is interleaved; mono is identical
-        // bytes either way). The file's processing format must match the
-        // buffer we write or CoreAudio's converter assert-crashes.
-        guard let format = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 24000, channels: 1, interleaved: true) else {
-            throw VideoError.exportFailed("Failed to create audio format")
-        }
-
-        let audioFile = try AVAudioFile(
-            forWriting: audioURL,
-            settings: format.settings,
-            commonFormat: .pcmFormatInt16,
-            interleaved: true
-        )
-        let frameCapacity = AVAudioFrameCount(pcmData.count / 2)
-        guard let pcmBuffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frameCapacity) else {
-            throw VideoError.exportFailed("Failed to create PCM buffer")
-        }
-        
-        pcmBuffer.frameLength = frameCapacity
-        
-        pcmData.withUnsafeBytes { rawBufferPointer in
-            if let ptr = rawBufferPointer.bindMemory(to: Int16.self).baseAddress,
-               let channelData = pcmBuffer.int16ChannelData?[0] {
-                channelData.update(from: ptr, count: Int(frameCapacity))
-            }
-        }
-        
-        try audioFile.write(from: pcmBuffer)
-        return audioURL
+    private static func generateVoiceover(script: String, client: GeminiClient, outputDir: URL) async throws -> URL {
+        let wav = try await client.speech(
+            script, voice: "Kore", style: "warm, clear documentary narrator")
+        let url = outputDir.appendingPathComponent("voiceover.wav")
+        try wav.write(to: url)
+        return url
     }
 
     // MARK: - Step 5: Mux video + audio
 
     /// Combine the concatenated video with the TTS voiceover audio.
-    /// iOS equivalent of VeoClip's mux.service.ts muxVideoAndAudio (ffmpeg).
     private static func muxVideoAndAudio(videoURL: URL, audioURL: URL, outputDir: URL) async throws -> URL {
         let videoAsset = AVURLAsset(url: videoURL)
         let audioAsset = AVURLAsset(url: audioURL)
@@ -913,7 +650,7 @@ enum VideoService {
                     toDuration: videoDuration
                 )
                 let speedup = audioDuration.seconds / videoDuration.seconds
-                print("[VideoService] Narration overran video by \(String(format: "%.1f", (speedup - 1) * 100))%; time-scaled to fit")
+                Log.info(.video, "Narration overran video by \(String(format: "%.1f", (speedup - 1) * 100))%; time-scaled to fit")
             }
         }
 
@@ -936,7 +673,7 @@ enum VideoService {
             throw VideoError.exportFailed(exportSession.error?.localizedDescription ?? "Unknown")
         }
 
-        print("[VideoService] Final video: \(finalURL.lastPathComponent)")
+        Log.info(.video, "Final video: \(finalURL.lastPathComponent)")
         return finalURL
     }
 }

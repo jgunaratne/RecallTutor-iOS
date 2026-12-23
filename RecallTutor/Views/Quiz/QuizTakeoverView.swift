@@ -473,8 +473,7 @@ struct QuizTakeoverView: View {
     }
 
     private func fetchQuestion(at index: Int) async throws -> QuizQuestion {
-        let q = try await AIService.generateQuizQuestion(
-            provider: model.provider,
+        let q = try await AISettings.shared.tutor.quizQuestion(
             transcript: transcript(forQuestionAt: index),
             difficulty: Self.difficulties[index],
             readingLevel: model.readingLevel,
@@ -553,8 +552,7 @@ struct QuizTakeoverView: View {
         // Stream the feedback reaction.
         feedbackTask = Task {
             do {
-                let stream = AIService.streamReaction(
-                    provider: model.provider,
+                let stream = AISettings.shared.tutor.streamReaction(
                     question: q.question,
                     chosen: chosen,
                     correct: correct,

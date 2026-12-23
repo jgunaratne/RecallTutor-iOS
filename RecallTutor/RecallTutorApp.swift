@@ -1,6 +1,5 @@
 import SwiftUI
 import CoreText
-import FirebaseCore
 
 @main
 struct RecallTutorApp: App {
@@ -12,14 +11,6 @@ struct RecallTutorApp: App {
 
     init() {
         Self.registerBundledFonts()
-        // Firebase powers the built-in tutor (Google sign-in + managed Gemini).
-        // Only configure when the app ships a GoogleService-Info.plist — the
-        // app runs fine without it in bring-your-own-key mode (see FIREBASE.md).
-        // Must happen before ChatModel() so provider detection sees Firebase.
-        if Bundle.main.url(forResource: "GoogleService-Info", withExtension: "plist") != nil {
-            FirebaseApp.configure()
-        }
-        AuthManager.shared.configure()
         _chatModel = State(initialValue: ChatModel())
     }
 
@@ -47,13 +38,12 @@ struct RecallTutorApp: App {
                     .preferredColorScheme(.light)
             }
         }
-        // syncWithFirestore() otherwise only runs once at cold launch (via
-        // AuthManager's auth-state listener) — a long-lived session that
-        // uses the built-in tier on a second device meanwhile would drift
-        // until the app is force-quit. Re-pull on every foreground instead.
-        .onChange(of: scenePhase) { _, newPhase in
-            guard newPhase == .active, AuthManager.isFirebaseConfigured, AuthManager.shared.isSignedIn else { return }
-            Task { await SubscriptionManager.shared.syncWithFirestore() }
+        .onChange(of: scenePhase) { _, phase in
+            switch phase {
+            case .background: chatModel.voiceTutor?.suspend()
+            case .active: chatModel.voiceTutor?.resumeAfterSuspension()
+            default: break
+            }
         }
     }
 }

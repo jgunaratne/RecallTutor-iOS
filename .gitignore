@@ -3,5 +3,7 @@ build/
 xcuserdata/
 *.xcuserstate
 
-# Firebase config and local StoreKit sandbox credentials stay local
+.build/
+
+# Left over from when the app used Firebase. Never commit it.
 GoogleService-Info.plist

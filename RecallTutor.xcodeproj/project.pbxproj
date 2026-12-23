@@ -7,10 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		B20000010000000000000001 /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = B20000020000000000000001 /* FirebaseAuth */; };
-		B20000030000000000000001 /* FirebaseAI in Frameworks */ = {isa = PBXBuildFile; productRef = B20000040000000000000001 /* FirebaseAI */; };
-		B20000050000000000000001 /* GoogleSignIn in Frameworks */ = {isa = PBXBuildFile; productRef = B20000060000000000000001 /* GoogleSignIn */; };
-		B20000090000000000000001 /* FirebaseFirestore in Frameworks */ = {isa = PBXBuildFile; productRef = B200000A0000000000000001 /* FirebaseFirestore */; };
+		C10000010000000000000001 /* RecallTutorCore in Frameworks */ = {isa = PBXBuildFile; productRef = C10000020000000000000001 /* RecallTutorCore */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -30,10 +27,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				B20000010000000000000001 /* FirebaseAuth in Frameworks */,
-				B20000030000000000000001 /* FirebaseAI in Frameworks */,
-				B20000050000000000000001 /* GoogleSignIn in Frameworks */,
-				B20000090000000000000001 /* FirebaseFirestore in Frameworks */,
+				C10000010000000000000001 /* RecallTutorCore in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -76,10 +70,7 @@
 			);
 			name = RecallTutor;
 			packageProductDependencies = (
-				B20000020000000000000001 /* FirebaseAuth */,
-				B20000040000000000000001 /* FirebaseAI */,
-				B20000060000000000000001 /* GoogleSignIn */,
-				B200000A0000000000000001 /* FirebaseFirestore */,
+				C10000020000000000000001 /* RecallTutorCore */,
 			);
 			productName = RecallTutor;
 			productReference = A10000020000000000000001 /* RecallTutor.app */;
@@ -110,8 +101,7 @@
 			mainGroup = A10000040000000000000001;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
-				B20000070000000000000001 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */,
-				B20000080000000000000001 /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */,
+				C10000030000000000000001 /* XCLocalSwiftPackageReference "Packages/RecallTutorCore" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = A10000050000000000000001 /* Products */;
@@ -200,7 +190,6 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGN_ENTITLEMENTS = RecallTutor/RecallTutor.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 9;
 				DEVELOPMENT_TEAM = HM32H656B6;
@@ -233,7 +222,6 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGN_ENTITLEMENTS = RecallTutor/RecallTutor.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 9;
 				DEVELOPMENT_TEAM = HM32H656B6;
@@ -284,45 +272,17 @@
 		};
 /* End XCConfigurationList section */
 
-/* Begin XCRemoteSwiftPackageReference section */
-		B20000070000000000000001 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/firebase/firebase-ios-sdk.git";
-			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 12.5.0;
-			};
+/* Begin XCLocalSwiftPackageReference section */
+		C10000030000000000000001 /* XCLocalSwiftPackageReference "Packages/RecallTutorCore" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/RecallTutorCore;
 		};
-		B20000080000000000000001 /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/google/GoogleSignIn-iOS.git";
-			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 8.0.0;
-			};
-		};
-/* End XCRemoteSwiftPackageReference section */
+/* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
-		B20000020000000000000001 /* FirebaseAuth */ = {
+		C10000020000000000000001 /* RecallTutorCore */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = B20000070000000000000001 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
-			productName = FirebaseAuth;
-		};
-		B20000040000000000000001 /* FirebaseAI */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = B20000070000000000000001 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
-			productName = FirebaseAI;
-		};
-		B20000060000000000000001 /* GoogleSignIn */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = B20000080000000000000001 /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */;
-			productName = GoogleSignIn;
-		};
-		B200000A0000000000000001 /* FirebaseFirestore */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = B20000070000000000000001 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
-			productName = FirebaseFirestore;
+			productName = RecallTutorCore;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

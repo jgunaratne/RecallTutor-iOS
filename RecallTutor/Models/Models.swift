@@ -135,28 +135,6 @@ enum ReadingLevel: String, Codable, CaseIterable, Identifiable {
     }
 }
 
-// MARK: - AI provider (port of lib/provider.ts)
-
-enum AIProvider: String, Codable, CaseIterable, Identifiable {
-    case anthropic
-    case gemini
-    case openai
-    /// Built-in Gemini via Firebase AI — no API key required. Account-bound
-    /// and metered (3 free lectures, then Recall Tutor Pro).
-    case firebase
-
-    var id: String { rawValue }
-
-    var label: String {
-        switch self {
-        case .anthropic: return "Claude"
-        case .gemini: return "Gemini"
-        case .openai: return "OpenAI"
-        case .firebase: return "Built-in"
-        }
-    }
-}
-
 // MARK: - Topics (port of lib/topics.ts types)
 
 struct Topic: Equatable, Hashable, Codable {

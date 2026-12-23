@@ -8,8 +8,6 @@ struct ChatView: View {
     @State private var input = ""
     @State private var sidebarOpen = false
     @State private var showSettings = false
-    @State private var subscriptions = SubscriptionManager.shared
-    @State private var auth = AuthManager.shared
     @FocusState private var inputFocused: Bool
 
     var body: some View {
@@ -45,8 +43,8 @@ struct ChatView: View {
             SettingsView()
                 .environment(model)
         }
-        .sheet(isPresented: $model.showSignIn) {
-            SignInSheet()
+        .sheet(isPresented: $model.showKeySetup) {
+            APIKeySetupView()
         }
         // Errors surface as a modal so they never disturb the layout.
         .alert(
@@ -63,20 +61,8 @@ struct ChatView: View {
         } message: {
             Text(model.errorMessage ?? "")
         }
-        .sheet(isPresented: $subscriptions.showPaywall) {
-            PaywallView(onOpenSettings: { showSettings = true })
-        }
         .onAppear {
-            let hasPersonalKey = model.availableProviders.contains(.anthropic)
-                || model.availableProviders.contains(.gemini)
-                || model.availableProviders.contains(.openai)
-            if !model.hasAPIKey {
-                // No key and no Firebase config — Settings is the only path.
-                showSettings = true
-            } else if !hasPersonalKey, !auth.isSignedIn, !auth.hasSkippedSignIn {
-                // Built-in tier available but needs an account: offer sign-in.
-                model.showSignIn = true
-            }
+            if !AISettings.shared.hasKey { model.showKeySetup = true }
         }
     }
 
@@ -127,23 +113,17 @@ struct ChatView: View {
                     }
                     .accessibilityLabel("Close lecture")
                 } else {
-                    // Home screen: account avatar (placeholder silhouette when
-                    // signed out). Signed in → Settings (account section);
-                    // signed out → the sign-in sheet.
                     Button {
-                        if auth.isSignedIn {
-                            showSettings = true
-                        } else {
-                            model.showSignIn = true
-                        }
+                        showSettings = true
                     } label: {
-                        UserAvatarView(photoURL: auth.photoURL, size: 36)
+                        Image(systemName: "gearshape")
+                            .font(.system(size: 17))
+                            .foregroundStyle(Theme.textSecondary)
+                            .frame(width: 36, height: 36)
                             .glassEffect(.regular.interactive(), in: .circle)
                             .frame(width: 44, height: 44)
                     }
-                    .accessibilityLabel(auth.isSignedIn
-                                        ? "Account: \(auth.displayName ?? auth.email ?? "signed in")"
-                                        : "Sign in")
+                    .accessibilityLabel("Settings")
                 }
             }
         }

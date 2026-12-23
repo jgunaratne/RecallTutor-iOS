@@ -1,3 +1,6 @@
+> **Outdated.** This is the original plan, written for Veo 3.1, which Google shut down in October 2026.
+> The app now makes 10-second scenes with Gemini Omni. See `RecallTutor/Services/VideoService.swift`.
+
 # Lecture Video Generation — Implementation Guide
 
 ## Goal

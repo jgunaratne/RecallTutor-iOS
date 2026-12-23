@@ -13,23 +13,38 @@ A study app that turns any topic into a short lecture of visual cards, a recall 
 
 - **Lecture generation:** a topic plus a reading level (Elementary → University) is turned into a structured lecture, then split into cards (`Logic/CardSplitter.swift`). Dense cards get a generated illustration, cached per lecture.
 - **Recall quiz:** questions are generated from the lecture and aim at understanding rather than verbatim recall. Mastery is tracked per topic.
-- **Voice tutor:** a realtime audio session (Gemini Live or the OpenAI Realtime API) reads each card aloud and answers spoken questions. Tapping *Ask* interrupts it mid-sentence.
-- **Providers:** one `ChatModel` interface over Anthropic, OpenAI, Gemini and Firebase AI. Users can bring their own key (stored in the Keychain) or use a metered built-in tier gated by Firebase Auth and StoreKit 2.
+- **Voice tutor:** a Gemini Live session reads each card aloud and answers spoken questions. Tapping *Ask* interrupts it mid-sentence.
+- **Your own key:** everything runs on the user's Gemini key, stored in the Keychain and sent only to Google. There are no accounts, no subscription and no server.
 
 ```
-SwiftUI views ─► ChatModel ─┬─ AnthropicClient
-                            ├─ OpenAIClient / OpenAIRealtimeSession
-                            ├─ GeminiClient / GeminiLiveSession
-                            └─ FirebaseAIClient (managed tier, metered)
-LiveAudio (AVAudioEngine) ◄─► realtime session        SubscriptionManager (StoreKit 2)
+SwiftUI views ─► ChatModel ─► TutorAI ─► GeminiClient (lectures, quizzes, topics)
+                    ├─ CardImageGenerator, VideoService ─► GeminiClient (pictures, speech, video)
+                    └─ VoiceTutorManager ─┬─ LiveSession (WebSocket to Gemini Live)
+                                          └─ TutorAudio (AVAudioEngine)
 ```
+
+`Packages/RecallTutorCore` holds what works without a screen or audio hardware: the Gemini client, the live connection and what the voice tutor is told. That's where the tests are. It has the same structure as PodPal's `PodPalCore`.
+
+## Models
+
+All named in `GeminiModel.swift`.
+
+| For | Model |
+|---|---|
+| Lectures, quizzes, feedback, topics | `gemini-helium` |
+| Voice tutor | `gemini-live-1` |
+| Illustrations | `gemini-nano-banana-3` |
+| Video scenes | `gemini-omni-1.2-flash` |
+| Video narration | `gemini-3.8-flash-tts` |
+
+Illustrations and videos need billing turned on for the key. Without it, lectures just don't have pictures.
 
 ## Stack
 
-Swift · SwiftUI · AVAudioEngine · StoreKit 2 · Firebase Auth / Firebase AI · Keychain · iOS 26
+Swift · SwiftUI · AVAudioEngine · Keychain · iOS 26. No third-party packages.
 
 ## Run it
 
-1. Open `RecallTutor.xcodeproj` in Xcode 26 and set your signing team.
-2. Build and run. Without Firebase configured, the app runs in bring-your-own-key mode: add an Anthropic, OpenAI or Gemini key in **Settings**.
-3. Optional: to enable the managed tier, follow [FIREBASE.md](FIREBASE.md). `RecallTutor.storekit` provides local subscription testing.
+1. Open `RecallTutor.xcodeproj` in Xcode 26 or later and set your signing team.
+2. Build and run, then add a Gemini key when asked. In the simulator you can launch with `SIMCTL_CHILD_GEMINI_API_KEY=...` instead.
+3. Run the tests with `swift test` in `Packages/RecallTutorCore`.
