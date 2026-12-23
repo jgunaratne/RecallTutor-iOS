@@ -26,7 +26,7 @@ final class AISettings {
 
     var client: GeminiClient { GeminiClient(apiKey: geminiKey) }
 
-    /// Lectures, quizzes and topics.
+    /// Lectures, quizzes, topics and video scripts.
     var tutor: TutorAI { TutorAI(client: client) }
 
     /// Start using a key, once it's known to work.

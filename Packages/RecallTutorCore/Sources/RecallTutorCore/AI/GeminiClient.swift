@@ -23,6 +23,17 @@ public struct GeminiClient: Sendable {
         return text
     }
 
+    /// An answer that follows the request's schema.
+    public func generate<Answer: Decodable>(_ request: GenerationRequest) async throws -> Answer {
+        let text: String = try await generate(request)
+        do {
+            return try JSONDecoder().decode(Answer.self, from: Data(text.utf8))
+        } catch {
+            Log.error(.ai, "Couldn't read the answer: \(error)\n\(text.prefix(500))")
+            throw AIError.unreadableAnswer
+        }
+    }
+
     /// The answer a few words at a time, as it's written.
     public func stream(_ request: GenerationRequest) -> AsyncThrowingStream<String, Error> {
         AsyncThrowingStream { continuation in
@@ -67,7 +78,7 @@ public struct GeminiClient: Sendable {
     /// Make one tiny request, so a bad key or missing credit shows up straight away
     /// instead of in the middle of a lecture.
     public func checkKey() async throws {
-        _ = try await generate(GenerationRequest(prompt: "Reply with OK.", effort: .minimal))
+        let _: String = try await generate(GenerationRequest(prompt: "Reply with OK.", effort: .minimal))
     }
 
     static func body(for request: GenerationRequest) -> [String: Any] {

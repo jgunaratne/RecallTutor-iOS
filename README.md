@@ -11,19 +11,13 @@ A study app that turns any topic into a short lecture of visual cards, a recall 
 
 ## How it works
 
-- **Lecture generation:** a topic plus a reading level (Elementary → University) is turned into a structured lecture, then split into cards (`Logic/CardSplitter.swift`). Dense cards get a generated illustration, cached per lecture.
-- **Recall quiz:** questions are generated from the lecture and aim at understanding rather than verbatim recall. Mastery is tracked per topic.
+- **Lecture:** a topic and a reading level (Elementary to University) become a structured lecture, split into cards with charts and diagrams. The densest cards get an illustration, which is kept so that it's paid for once.
+- **Recall quiz:** questions come from the cards and aim at understanding rather than verbatim recall. Mastery is tracked per topic.
 - **Voice tutor:** a Gemini Live session reads each card aloud and answers spoken questions. Tapping *Ask* interrupts it mid-sentence.
+- **Video:** a short narrated video of the lecture.
 - **Your own key:** everything runs on the user's Gemini key, stored in the Keychain and sent only to Google. There are no accounts, no subscription and no server.
 
-```
-SwiftUI views ─► ChatModel ─► TutorAI ─► GeminiClient (lectures, quizzes, topics)
-                    ├─ CardImageGenerator, VideoService ─► GeminiClient (pictures, speech, video)
-                    └─ VoiceTutorManager ─┬─ LiveSession (WebSocket to Gemini Live)
-                                          └─ TutorAudio (AVAudioEngine)
-```
-
-`Packages/RecallTutorCore` holds what works without a screen or audio hardware: the Gemini client, the live connection and what the voice tutor is told. That's where the tests are. It has the same structure as PodPal's `PodPalCore`.
+[ARCHITECTURE.md](ARCHITECTURE.md) explains how the code is organized.
 
 ## Models
 

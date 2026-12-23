@@ -4,7 +4,7 @@ import os
 /// Logging that can be filtered by category in Console.
 public enum Log {
     public enum Category: String {
-        case ai, liveAudio, liveSession, video
+        case ai, liveAudio, liveSession, storage, video
     }
 
     private static func logger(_ category: Category) -> Logger {
