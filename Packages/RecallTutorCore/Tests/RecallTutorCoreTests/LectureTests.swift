@@ -45,3 +45,24 @@ struct LiveTutorPromptsTests {
         }
     }
 }
+
+struct PromptsTests {
+    /// The simplest level is for adults who want plain language.
+    @Test(arguments: ReadingLevel.allCases)
+    func writesForAdultsAtEveryLevel(level: ReadingLevel) {
+        for prompt in [
+            Prompts.chatSystemPrompt(level: level),
+            Prompts.quizGenerationSystemPrompt(difficulty: .warmup, level: level),
+            Prompts.topicGenerationSystemPrompt(category: "Science", level: level),
+            LiveTutorPrompts.buildSystemInstruction(topic: "Gravity", level: level),
+        ] {
+            #expect(prompt.contains("is an adult"))
+            #expect(prompt.firstMatch(of: /(?i)\b(kids?|toys?|ages \d)/) == nil)
+        }
+        for category in TopicCategory.allCases {
+            for topic in TopicCatalog.pick(category, level: level, count: 100) {
+                #expect("\(topic.label) \(topic.prompt)".firstMatch(of: /(?i)\b(kids?|toys?|grown-ups|allowance)\b/) == nil)
+            }
+        }
+    }
+}

@@ -1,24 +1,28 @@
 import Foundation
 
 /// What Gemini is told when it writes lectures, quizzes and topics.
+///
+/// A reading level says how something is written, and not who reads it. Readers are adults,
+/// and plain language must never talk down to them.
 enum Prompts {
+    private static let audience = "The reader is an adult. The reading level sets how simple or technical the language is. It says nothing about their age, intelligence or interests. Never talk down to them or write as if for a child."
 
     private static let chatLevelInstructions: [ReadingLevel: String] = [
         .elementary: """
-        READING LEVEL — ELEMENTARY (ages 6-10):
-        Write for a young child. Use simple words and very short sentences. Make comparisons to toys, animals, and games to explain ideas. Keep everything fun, brief, and easy to follow. Do not use any formulas at all. Target ~300 characters per card — keep it short and snappy.
+        READING LEVEL — ELEMENTARY (plain language):
+        Use common, everyday words and short sentences with one idea each. Explain ideas with things from daily life, such as cooking, driving, weather, or work around the house. If a special word is needed, say what it means right away in plain words. Do not use any formulas. Keep a warm, respectful tone. Target ~300 characters per card.
         """,
         .middle: """
-        READING LEVEL — MIDDLE SCHOOL (ages 11-14):
-        Write for a middle-school student. Use everyday vocabulary and short sentences. Define ANY technical term the moment you use it. Build explanations from concrete, everyday analogies (sports, games, food, school life). Prefer plain-words descriptions over formal math notation; when you must show a formula, walk through it in words first. Target ~500 characters per card.
+        READING LEVEL — MIDDLE SCHOOL (everyday language):
+        Use everyday vocabulary and mostly short sentences. Define ANY technical term the moment you use it. Build explanations from concrete, familiar examples (sports, food, money, travel, work). Prefer plain-words descriptions over formal math notation; when you must show a formula, walk through it in words first. Target ~500 characters per card.
         """,
         .high: """
-        READING LEVEL — HIGH SCHOOL:
-        Write for a high-school student. Use standard terminology with a brief definition on first use. Algebra-level math notation is fine. Balance intuition-building analogies with correct technical framing. Target ~700 characters per card.
+        READING LEVEL — HIGH SCHOOL (general audience):
+        Use standard terminology with a brief definition on first use. Algebra-level math notation is fine. Balance intuition-building analogies with correct technical framing. Target ~700 characters per card.
         """,
         .university: """
-        READING LEVEL — UNIVERSITY:
-        Write for a university student. Use precise technical terminology without over-explaining basics. Formal notation, rigorous definitions, and deeper mechanisms (edge cases, trade-offs, limitations) are welcome. Analogies should sharpen precision, not replace it. Target ~900 characters per card.
+        READING LEVEL — UNIVERSITY (technical):
+        Use precise technical terminology without over-explaining basics. Formal notation, rigorous definitions, and deeper mechanisms (edge cases, trade-offs, limitations) are welcome. Analogies should sharpen precision, not replace it. Target ~900 characters per card.
         """,
     ]
 
@@ -54,33 +58,33 @@ enum Prompts {
     """
 
     static func chatSystemPrompt(level: ReadingLevel) -> String {
-        "\(chatSystemPrompt)\n\n\(chatLevelInstructions[level]!)"
+        "\(chatSystemPrompt)\n\n\(audience)\n\n\(chatLevelInstructions[level]!)"
     }
 
     private static let quizLevelInstructions: [ReadingLevel: String] = [
         .elementary: """
-        Education level: ELEMENTARY (ages 6-10).
-        QUESTION STYLE: Ask about a single, simple fact from the explanation. Use short, everyday words a young child knows.
-        DIFFICULTY: Very easy. The correct answer should be clearly stated in the explanation.
-        DISTRACTORS: Make wrong answers obviously silly or unrelated — a child who listened should get it right easily. One distractor can be a fun silly option (but not a joke that undermines learning).
-        LANGUAGE: Question ≤ 15 words. Answers ≤ 5 words. No technical terms at all.
+        Reading level: ELEMENTARY (plain language).
+        QUESTION STYLE: Ask about one clear fact or idea from the explanation, in common, everyday words.
+        DIFFICULTY: Easy. The correct answer should be clearly stated in the explanation.
+        DISTRACTORS: Wrong answers should be sensible, but clearly wrong to anyone who read the explanation. No joke answers.
+        LANGUAGE: Question ≤ 15 words. Answers ≤ 5 words. No technical terms.
         """,
         .middle: """
-        Education level: MIDDLE SCHOOL (ages 11-14).
-        QUESTION STYLE: Ask about understanding a concept or process explained in the lecture. Use everyday vocabulary.
+        Reading level: MIDDLE SCHOOL (everyday language).
+        QUESTION STYLE: Ask about understanding a concept or process from the explanation. Use everyday vocabulary.
         DIFFICULTY: Moderate. The answer should be findable from the explanation with basic comprehension — no tricky inference required.
-        DISTRACTORS: Wrong answers should be plausible but clearly wrong if the student paid attention. Avoid subtle distinctions.
+        DISTRACTORS: Wrong answers should be plausible but clearly wrong to a careful reader. Avoid subtle distinctions.
         LANGUAGE: Question ≤ 20 words. Answers ≤ 6 words. Define any term that might be unfamiliar.
         """,
         .high: """
-        Education level: HIGH SCHOOL.
-        QUESTION STYLE: Test understanding of WHY something works, not just WHAT it is. Standard academic terminology is fine.
+        Reading level: HIGH SCHOOL (general audience).
+        QUESTION STYLE: Test understanding of WHY something works, not just WHAT it is. Standard terminology is fine.
         DIFFICULTY: Moderate to challenging. Requires one step of reasoning beyond surface recall.
         DISTRACTORS: Based on common misconceptions — plausible but distinguishable with solid understanding.
         LANGUAGE: Question ≤ 25 words. Answers ≤ 8 words. Parallel grammar across options.
         """,
         .university: """
-        Education level: UNIVERSITY.
+        Reading level: UNIVERSITY (technical).
         QUESTION STYLE: Target the most subtle or counterintuitive claim. Test ability to discriminate between similar-sounding concepts.
         DIFFICULTY: Challenging. Requires genuine understanding of mechanisms, trade-offs, or edge cases.
         DISTRACTORS: Each distractor exploits a specific, named misconception. No throwaway options.
@@ -92,14 +96,16 @@ enum Prompts {
         """
         You are the question engine for a pop-quiz tool that tests what a learner just discussed with an AI tutor. You receive the transcript of an explanation. Produce ONE multiple-choice question.
 
+        \(audience)
+
         \(quizLevelInstructions[level]!)
 
-        Difficulty within this education level: \(difficulty.rawValue)
+        Difficulty within this reading level: \(difficulty.rawValue)
         - warmup = straightforward recall of something directly stated
         - solid = requires understanding the concept (not just remembering a sentence)
         - tricky = requires comparing or contrasting ideas from the explanation
 
-        CRITICAL: Match the education level above. An elementary quiz should feel easy and fun. A middle-school quiz should feel fair. Only university-level quizzes should include subtle traps.
+        CRITICAL: Match the reading level above. Only university-level quizzes should include subtle traps.
 
         The correct answer must NOT be the longest, most specific, or most hedged option — keep all options parallel in length and style.
         """
@@ -113,7 +119,7 @@ enum Prompts {
         \(transcript)
         </transcript>
 
-        Generate ONE multiple-choice question appropriate for the education level specified in your instructions. The question should test understanding of the key concepts in this explanation.
+        Generate ONE multiple-choice question appropriate for the reading level specified in your instructions. The question should test understanding of the key concepts in this explanation.
         """
 
         if !previousQuestions.isEmpty {
@@ -164,16 +170,18 @@ enum Prompts {
         You are the topic generation engine for Recall Tutor. Your job is to generate exactly 5 interesting, educational, and engaging study topics for the user.
 
         Category: \(category)
-        Reading/Education Level: \(level.rawValue) (elementary, middle, high, university)
+        Reading level: \(level.rawValue) (elementary, middle, high, university)
+
+        \(audience)
 
         CRITICAL FORMATTING:
-        - Output EXACTLY 5 topics matching the specified education level and category.
+        - Output EXACTLY 5 topics matching the specified reading level and category.
         - For "Science", focus on natural sciences, math, technology, and engineering (physics, biology, chemistry, astronomy, programming, etc.).
         - For "Humanities", focus on history, philosophy, literature, art, music, languages, and religion.
         - For "Social Science", focus on psychology, economics, sociology, political science, and geography.
         - For "Business & Finance", focus on business, entrepreneurship, investing, personal finance, and markets.
         - For "Jobs & Careers", focus on career advice, job hunting, interviewing, work productivity, leadership, professional development, networking.
-        - Ensure topics match the \(level.rawValue) reading level in vocabulary, complexity, and framing.
+        - Match the \(level.rawValue) reading level in vocabulary and complexity. At the simpler levels, choose topics adults are curious about and phrase them in plain words.
         """
     }
 
