@@ -39,6 +39,9 @@ struct RecallTutorApp: App {
             .environment(topics)
             .environment(lecture)
             .preferredColorScheme(.light)
+            .task(id: scenePhase) {
+                if scenePhase == .active { await settings.restoreReviewKey() }
+            }
         }
         .onChange(of: scenePhase) { _, phase in
             switch phase {

@@ -79,6 +79,26 @@ struct TopicsModelTests {
         }
     }
 
+    /// Like the one lent to App Review.
+    @Test func keepsTopicsWhenTheKeyArrivesLate() async {
+        let access = gemini(1...15)
+        _ = await launch(access)
+        let client = access.client
+        access.client = nil
+        let model = await launch(access)
+        access.client = client
+        await model.load()
+        #expect(labels(model) == (6...10).map { "Topic \($0)" })
+    }
+
+    @Test func replacesBuiltInTopicsOnceThereIsAKey() async {
+        let access = FakeAccess()
+        let model = await launch(access)
+        access.client = gemini(1...15).client
+        await model.load()
+        #expect(labels(model) == (1...5).map { "Topic \($0)" })
+    }
+
     @Test func fillsUpWhenGeminiFails() async {
         let model = await launch(FakeAccess(answering: "{}", status: 503))
         #expect(TopicCategory.allCases.allSatisfy { model.topics[$0]?.count == 5 })

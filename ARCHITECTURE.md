@@ -1,7 +1,8 @@
 # Recall Tutor architecture
 
 Recall Tutor is an iOS 26 app written in SwiftUI and Swift 6. It has no third-party
-packages and no server. Everything AI runs on the student's own Gemini key.
+packages, and no server except a small one for App Review. Everything AI runs on the
+student's own Gemini key.
 
 ## Two parts
 
@@ -47,7 +48,7 @@ speaker. Tests have their own versions of both.
 | `VoiceTutor` | One lecture's voice: a `LiveSession`, the audio, and what it should be talking about |
 | `TopicsModel` | The suggestions on the home screen |
 | `StudyPreferences` | The reading level, and whether onboarding was completed |
-| `AISettings` | The Gemini key, and the client that uses it |
+| `AISettings` | The Gemini key or App Review code, and the client that uses it |
 | `LectureVideoModel` | Making the video of the lecture on screen |
 
 `RecallTutorApp` creates the long-lived ones, passes them to each other and puts them in the
@@ -66,6 +67,10 @@ the models and call their methods, and don't change state that belongs to a mode
 - **New topics.** Each launch shows topics the student hasn't seen, and so does coming back
   after an hour. `TopicStock` has the next ones waiting, so they appear right away, and
   remembers the last 60 in each section. `TopicsModel` refills it in the background.
+- **App Review** gets a code (`RECALL-…`) to enter instead of a key. `ReviewAccess` swaps it
+  for a key at `https://gunaratne.com/recall-tutor/review`. The code is kept in the Keychain
+  and the key only in memory, so the app asks for it again each time it opens. The server is
+  in `server/podpal-review` in the gunaratne.com repository, and is turned off after the review.
 - **Old files.** The history has to stay readable for people who update. Tests cover the
   format in the App Store. A history file that can't be read is copied before
   it's replaced.

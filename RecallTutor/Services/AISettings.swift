@@ -2,13 +2,21 @@ import Foundation
 import Observation
 import RecallTutorCore
 
-/// The user's own Gemini key, which everything AI runs on.
+/// The Gemini key everything AI runs on: the user's own, or one lent to App Review.
 @MainActor @Observable
 final class AISettings: GeminiAccess {
-    /// Kept in the Keychain. Empty if there isn't one.
-    private(set) var geminiKey = ""
+    /// What the user entered: a Gemini key, or a code for App Review. Kept in the Keychain.
+    /// Empty if there isn't one.
+    private(set) var entry = ""
+    /// The key a review code stands for. Only ever in memory, and never shown.
+    private var reviewKey: String?
 
-    var client: GeminiClient? { geminiKey.isEmpty ? nil : GeminiClient(apiKey: geminiKey) }
+    var usesReviewCode: Bool { ReviewAccess.isCode(entry) }
+
+    var client: GeminiClient? {
+        let key = usesReviewCode ? reviewKey ?? "" : entry
+        return key.isEmpty ? nil : GeminiClient(apiKey: key)
+    }
 
     init() {
         Self.removeOldSettings()
@@ -19,27 +27,44 @@ final class AISettings: GeminiAccess {
             Keychain.save(key, for: .gemini)
         }
         #endif
-        geminiKey = Keychain.load(.gemini) ?? ""
+        entry = Keychain.load(.gemini) ?? ""
     }
 
-    /// Start using a key, once it's known to work.
+    /// Start using a key or review code, once it's known to work.
     func use(_ text: String) async throws {
         // A pasted key often brings a space or line break with it.
-        let key = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        try await GeminiClient(apiKey: key).checkKey()
+        let entry = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let reviewKey = ReviewAccess.isCode(entry) ? try await ReviewAccess().key(for: entry) : nil
+        try await GeminiClient(apiKey: reviewKey ?? entry).checkKey()
         try Task.checkCancellation()
-        Keychain.save(key, for: .gemini)
-        geminiKey = key
+        Keychain.save(entry, for: .gemini)
+        self.reviewKey = reviewKey
+        self.entry = entry
     }
 
     func remove() {
         Keychain.delete(.gemini)
-        geminiKey = ""
+        reviewKey = nil
+        entry = ""
     }
 
     /// Check that the current key still works.
     func check() async throws {
+        if usesReviewCode { try await fetchReviewKey() }
         try await client?.checkKey()
+    }
+
+    /// The review key isn't stored, so get it again each time the app opens.
+    func restoreReviewKey() async {
+        guard usesReviewCode, reviewKey == nil else { return }
+        try? await fetchReviewKey()
+    }
+
+    private func fetchReviewKey() async throws {
+        let code = entry
+        let key = try await ReviewAccess().key(for: code)
+        // Not if it was changed or removed while waiting.
+        if entry == code { reviewKey = key }
     }
 
     /// Earlier versions also supported Claude and OpenAI, and had accounts and a

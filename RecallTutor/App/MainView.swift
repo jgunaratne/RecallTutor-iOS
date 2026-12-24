@@ -47,7 +47,11 @@ struct MainView: View {
             Text(message)
         }
         .onAppear {
-            if !settings.hasKey { lecture.showsKeySetup = true }
+            if settings.entry.isEmpty { lecture.showsKeySetup = true }
+        }
+        // App Review's key takes a moment to arrive after opening the app.
+        .onChange(of: settings.hasKey) { _, hasKey in
+            if hasKey { lecture.showsKeySetup = false }
         }
     }
 

@@ -102,7 +102,7 @@ Recall Tutor writes short lectures on any topic, with a quiz and a voice tutor. 
 
 TO TEST
 1. Open the app and go through the three intro screens. "Set up your tutor" appears.
-2. Under "Paste it here", enter this Gemini key, made for this review: [PASTE THE REVIEW KEY]
+2. Under "Paste it here", enter this App Review code: [PASTE THE REVIEW CODE]
 3. Tap Agree and Turn On.
 4. Tap any topic. The lecture appears within seconds, and the voice tutor starts talking.
 5. Tap Ask, allow the microphone, and ask a question out loud. Please test this on a real device.
@@ -110,7 +110,10 @@ TO TEST
 The film icon above a lecture makes a short video, which takes several minutes. You can keep reading in the meantime.
 
 THIRD-PARTY AI (GUIDELINE 5.1.2)
-Nothing is sent until the user adds a key. That screen says what is sent to Google (topics, lectures and, when the user asks the voice tutor something, their voice) and the user agrees before anything is sent. Requests go straight from the device to Google. The key is stored in the Keychain. We have no server.
+Nothing is sent until the user adds a key. That screen says what is sent to Google (topics, lectures and, when the user asks the voice tutor something, their voice) and the user agrees before anything is sent. Requests go straight from the device to Google. The key is stored in the Keychain.
+
+APP REVIEW CODE
+The code above is only for this review. It takes the place of a user's own Gemini key: the app exchanges it with our server (gunaratne.com) for a key. It turns on the same features any user gets with their own key, and nothing else. Users aren't given codes, and with their own key the app never contacts our server.
 
 MICROPHONE
 Permission is asked for the first time the user taps Ask. Audio is sent only while Ask is on.

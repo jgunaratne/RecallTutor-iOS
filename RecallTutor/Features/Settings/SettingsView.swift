@@ -53,7 +53,7 @@ struct SettingsView: View {
                 }
             }
             .sheet(isPresented: $showKeySetup) { APIKeySetupView() }
-            .onChange(of: settings.geminiKey) { keyCheck = .idle }
+            .onChange(of: settings.entry) { keyCheck = .idle }
         }
     }
 
@@ -61,7 +61,7 @@ struct SettingsView: View {
 
     private var keySection: some View {
         Section {
-            if settings.hasKey {
+            if !settings.entry.isEmpty {
                 keyRow
                 checkRow
                 if case .failed(let message) = keyCheck {
@@ -69,7 +69,9 @@ struct SettingsView: View {
                         .font(.footnote)
                         .foregroundStyle(Theme.danger)
                 }
-                Link("Manage Your Key at Google", destination: AppLinks.geminiKey)
+                if !settings.usesReviewCode {
+                    Link("Manage Your Key at Google", destination: AppLinks.geminiKey)
+                }
                 removeRow
             } else {
                 Button("Add a Gemini Key") { showKeySetup = true }
@@ -77,14 +79,23 @@ struct SettingsView: View {
         } header: {
             Text("Gemini")
         } footer: {
-            Text(settings.hasKey
-                 ? "Lectures, quizzes, the voice tutor, illustrations and videos use this key. It's stored securely on this device and sent only to Google, which may charge you for heavy use. Illustrations and videos need billing turned on at Google."
-                 : "Lectures, quizzes and the voice tutor need a Gemini key from Google, which takes about a minute to get.")
+            Text(keyFooter)
+        }
+    }
+
+    private var keyFooter: String {
+        if settings.entry.isEmpty {
+            "Lectures, quizzes and the voice tutor need a Gemini key from Google, which takes about a minute to get."
+        } else if settings.usesReviewCode {
+            "Recall Tutor is using a Gemini key lent for App Review."
+        } else {
+            "Lectures, quizzes, the voice tutor, illustrations and videos use this key. It's stored securely on this device and sent only to Google, which may charge you for heavy use. Illustrations and videos need billing turned on at Google."
         }
     }
 
     private var keyRow: some View {
-        LabeledContent("API Key", value: "Ends in \(settings.geminiKey.suffix(4))")
+        LabeledContent(
+            settings.usesReviewCode ? "App Review Code" : "API Key", value: "Ends in \(settings.entry.suffix(4))")
     }
 
     private var removeRow: some View {
@@ -121,7 +132,7 @@ struct SettingsView: View {
     }
 
     private func checkKey() async {
-        let key = settings.geminiKey
+        let entry = settings.entry
         keyCheck = .checking
         let result: KeyCheck
         do {
@@ -131,6 +142,6 @@ struct SettingsView: View {
             result = .failed(error.localizedDescription)
         }
         // Not if it was changed or removed while waiting.
-        if settings.geminiKey == key { keyCheck = result }
+        if settings.entry == entry { keyCheck = result }
     }
 }

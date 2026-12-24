@@ -32,13 +32,15 @@ subscription. Version 2.0 has neither.
 - [ ] `cd ~/git/RecallTutor-iOS && git switch main && git pull && open RecallTutor.xcodeproj`
 - [ ] Choose Any iOS Device, then Product > Archive
 - [ ] Distribute App > App Store Connect > Upload
-- [ ] If the upload says the build number is taken, raise Build in the target's General tab. It's 10 now
+- [ ] If the upload says the build number is taken, raise Build in the target's General tab. It's 11 now
 
 ## 5. Submit
 
-- [ ] Make a Gemini key only for App Review, with a low spending limit, and put it in the review notes
+- [x] App Review access is on at gunaratne.com until January 23, 2027. It lends the app the key from `/root/.env` on the server. To renew it or change the key, run `recalltutor-review on` there
+- [ ] Put the review code in the review notes. It's in `/root/recalltutor-review-code.txt` on the server. Never put the key there
+- [ ] Check at Google that the key has a low spending limit
 - [ ] Choose Manually release this version
-- [ ] After approval: delete the review key at Google, then release
+- [ ] After approval: run `recalltutor-review off` on the server, then release
 
 ## 6. Afterwards
 

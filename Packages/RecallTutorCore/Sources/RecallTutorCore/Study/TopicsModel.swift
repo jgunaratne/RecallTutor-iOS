@@ -32,6 +32,8 @@ public final class TopicsModel {
     @ObservationIgnored private var stock: TopicStock
     /// What `topics` are based on.
     @ObservationIgnored private var shownSource: Source?
+    /// Some came with the app, because there was no key.
+    @ObservationIgnored private var isBuiltIn = false
     @ObservationIgnored private var restocks: [TopicCategory: Task<Void, Never>] = [:]
     @ObservationIgnored private var leftAt: Date?
 
@@ -52,8 +54,13 @@ public final class TopicsModel {
 
     /// Show topics if there are none for this reading level and key.
     public func load() async {
-        guard shownSource != source else { return }
-        await showNew()
+        guard let shown = shownSource, shown.level == source.level else { return await showNew() }
+        guard shown != source else { return }
+        if isBuiltIn || topics.count < TopicCategory.allCases.count { return await showNew() }
+        // Only the key has changed. App Review's arrives a moment after the topics are shown,
+        // and there's no reason to replace those.
+        shownSource = source
+        prepareNextTime(in: TopicCategory.allCases)
     }
 
     /// Replace all of them with ones the student hasn't seen.
@@ -72,6 +79,8 @@ public final class TopicsModel {
                 short.append(category)
             }
         }
+
+        isBuiltIn = !short.isEmpty && !source.hasKey
 
         // Each section appears as soon as it's there.
         await withTaskGroup { group in

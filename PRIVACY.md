@@ -14,6 +14,8 @@ When you make a lecture, take a quiz, or create an illustration or video, your t
 
 Your Gemini API key is stored securely on your device and is only sent to Google. We never receive it.
 
+Apple's app reviewers can enter a review code instead of a key. Recall Tutor sends the code to our server, which lends the app a key and logs the time and IP address. If you use your own key, Recall Tutor never contacts our server.
+
 ## Earlier Versions
 
 Versions with a subscription let you sign in and stored your email address, name, subscription status and number of free lectures used. The app no longer does this. To have that record deleted, contact us.
