@@ -3,9 +3,9 @@
 A study app that turns any topic into a short lecture of visual cards, a recall quiz, and a voice tutor you can interrupt with questions. [On the App Store](https://apps.apple.com/us/app/recall-tutor/id6789984919).
 
 <p>
-  <img src="screenshots/app-store-6.7in/2.png" width="230" alt="Lecture cards" />
-  <img src="screenshots/app-store-6.7in/3.png" width="230" alt="Recall quiz" />
-  <img src="screenshots/app-store-6.7in/5.png" width="230" alt="Voice tutor" />
+  <img src="screenshots/iphone-6.9/1-lecture.png" width="230" alt="Lecture cards" />
+  <img src="screenshots/iphone-6.9/3-quiz.png" width="230" alt="Recall quiz" />
+  <img src="screenshots/iphone-6.9/2-voice.png" width="230" alt="Voice tutor" />
 </p>
 <!-- TODO: short screen recording of Ask interrupting the voice tutor -->
 

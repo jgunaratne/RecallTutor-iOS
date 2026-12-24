@@ -1,145 +1,134 @@
-# Recall Tutor — App Store Listing Content
+# Recall Tutor: App Store listing for version 2.0
 
-Copy-paste guide for every field in App Store Connect.
+Text to paste into App Store Connect. `APPSTORE_TODO.md` has the steps.
 
----
+## App Name (30 characters max)
 
-## App Name
-Recall Tutor — AI Study Coach
+```
+Recall Tutor
+```
 
-## Subtitle (30 chars max)
-AI Lectures, Quizzes & Voice
+## Subtitle (30 characters max)
+
+```
+AI lectures, quizzes and voice
+```
 
 ## Category
-Primary: Education
-Secondary: Reference
 
----
+Primary: Education. Secondary: Reference. Both as they are now.
 
-## Promotional Text (170 chars max — can be updated without review)
+## Promotional Text (170 characters max, can change without review)
 
 ```
-Pick any topic and get a bite-sized AI lecture with visual cards, a recall quiz, and a live voice tutor who explains it out loud — at your reading level.
+Pick any topic. Get a short lecture on clear visual cards, a voice tutor who talks you through it, and a quiz to see what stuck. No account, no subscription.
 ```
 
-## Description (4,000 chars max)
+## Description (4,000 characters max)
 
 ```
-Recall Tutor turns any topic into a lecture you'll actually remember.
+Recall Tutor turns any topic into a short lecture you'll actually remember.
 
-Pick a subject — Science, Humanities, Social Science, Business & Finance, Jobs & Careers — or type your own question, and get a bite-sized AI lecture broken into clear visual cards, written at the reading level you choose: Elementary, Middle School, High School, or University.
+Pick a suggestion from science, humanities, social science, business, technology or careers, or type a question of your own. You get a lecture on clear cards with charts and diagrams, written at the level you choose, from the basics to university.
 
-VOICE TUTOR
-Turn on the voice tutor for a real conversation about the lecture. It reads each card aloud as you flip through, answers spoken follow-up questions, and adapts on the fly — like having a professor next to you.
+A TUTOR YOU CAN TALK TO
+The voice tutor talks you through each card. Tap Ask to interrupt with a question and hear the answer, then carry on where you were.
 
-AI ILLUSTRATIONS
-Dense cards get a generated illustration to break up the text and reinforce the concept — clean, conceptual, no clutter.
+A QUIZ THAT TESTS UNDERSTANDING
+Five questions on what you just read, with feedback on every answer. They ask about the ideas, not the exact words. Recall Tutor keeps track of how well you know each topic.
 
-TEST YOUR RECALL
-After each lecture, take a quiz built from what you just learned. Questions target real understanding, not rote memorization or verbatim phrasing — with a streak timer and a scorecard at the end.
+GO DEEPER
+Finished a topic? Get a more advanced lecture that builds on the last one.
 
-ADAPTIVE READING LEVEL
-The same topic, explained differently for a curious kid, a high schooler, or a university student. Switch levels any time in Settings.
+ILLUSTRATIONS AND VIDEOS
+Cards with the most text get an illustration. You can also turn a lecture into a short narrated video to watch or share.
 
-YOUR OWN GEMINI KEY
-Recall Tutor runs on Google's Gemini with your own API key. Getting one takes about a minute, and Google lets you use it free up to a limit. Illustrations and videos need billing turned on at Google. There's no subscription and no account. Your key and your lectures are kept on your device.
+YOUR LECTURES STAY WITH YOU
+Everything you've studied is saved on your device, ready to read again.
+
+FREE, WITH YOUR OWN KEY
+Recall Tutor is free. There's no account, no subscription and no ads. It runs on Google's Gemini with your own API key, and the app shows you how to get one in about a minute. You have to be 18 or older to get a key. Google lets you use lectures, quizzes and the voice tutor free up to a limit. Illustrations and videos need billing turned on at Google, which charges you for them.
+
+AI can make mistakes, so check anything important.
 
 Privacy Policy: https://gunaratne.com/recall-tutor/privacy
 Terms of Use: https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
 ```
 
-## Keywords (100 chars max)
+## Keywords (100 characters max)
+
+The name, subtitle and category are already searchable, so their words aren't repeated.
 
 ```
-study,tutor,ai,learn,flashcards,quiz,education,lecture,voice,recall,homework,school
+study,learn,flashcards,gemini,explain,topics,science,history,math,cards,test,knowledge,teacher,exam
 ```
 
----
-
-## What's New
+## What's New in This Version
 
 ```
-Recall Tutor no longer has a subscription or accounts. Add your own Gemini key from Google and learn as much as you like.
+Recall Tutor is now free, with no account and no subscription. It runs on your own Gemini key from Google, and the app shows you how to get one.
 
-• The latest Gemini models for lectures, quizzes, illustrations and videos
-• A better voice tutor: clearer sound, no talking over itself when you turn a card, and it keeps going when you plug in headphones or the connection drops
-• Claude and OpenAI keys are no longer used
+• A better voice tutor: clearer sound, stops as soon as you ask something or turn the card, and keeps going when you connect headphones or your network drops
+• The latest Gemini models for lectures, quizzes, illustrations, videos and voice
+• Lectures that were interrupted can be finished
+• Dollar amounts and math symbols show correctly
+
+If you used the built-in tutor, or a Claude or OpenAI key, you'll need to add a Gemini key. Your saved lectures are still there. If you have Recall Tutor Pro, you can cancel it in the Settings app under your name > Subscriptions.
 ```
 
----
+## URLs
 
-## Support URL
+| Field | |
+|---|---|
+| Support URL | `https://gunaratne.com/support` |
+| Privacy Policy URL | `https://gunaratne.com/recall-tutor/privacy` |
+| Marketing URL | Leave blank |
 
-```
-TODO — e.g. https://gunaratne.com/recall-tutor/support
-```
+## Version and Copyright
 
-## Marketing URL
-
-*(Leave blank, or use your website if you have one)*
-
-## Version
-
-```
-(set when you raise it in Xcode)
-```
-
-## Copyright
-
-```
-© 2026 Junius Gunaratne
-```
-
----
+`2.0` and `© 2026 Junius Gunaratne`
 
 ## App Review Information
 
-### Sign-In Information
+Sign-in is not required. Leave the box unchecked, and fill in your contact details.
 
-Leave "sign-in required" **unchecked**. There are no accounts.
-
-### Contact Information
+### Notes (4,000 characters max)
 
 ```
-First name: Junius
-Last name:  Gunaratne
-Phone:      (your phone number)
-Email:      jgunaratne@gmail.com
+Recall Tutor writes short lectures on any topic, with a quiz and a voice tutor. There is no sign-in and nothing to buy. The AI runs on the user's own Google Gemini API key.
+
+TO TEST
+1. Open the app and go through the three intro screens. "Set up your tutor" appears.
+2. Under "Paste it here", enter this Gemini key, made for this review: [PASTE THE REVIEW KEY]
+3. Tap Agree and Turn On.
+4. Tap any topic. The lecture appears within seconds, and the voice tutor starts talking.
+5. Tap Ask, allow the microphone, and ask a question out loud. Please test this on a real device.
+6. Swipe to the last card and tap Quiz.
+The film icon under a lecture makes a short video, which takes several minutes.
+
+THIRD-PARTY AI (GUIDELINE 5.1.2)
+Nothing is sent until the user adds a key. That screen says what is sent to Google (topics, lectures and, when the user asks the voice tutor something, their voice) and the user agrees before anything is sent. Requests go straight from the device to Google. The key is stored in the Keychain. We have no server.
+
+MICROPHONE
+Permission is asked for the first time the user taps Ask. Audio is sent only while Ask is on.
+
+CONTENT
+Lectures, quizzes, illustrations and videos are made by Google's Gemini models in response to the user's topic. Illustrations are labeled as AI. The app doesn't access or share anyone else's content, and users can't see each other's.
+
+EARLIER VERSIONS
+Version 1 had accounts and a subscription, Recall Tutor Pro. Both have been removed from the app, and the subscription from sale.
 ```
 
-### App Review Notes (4,000 chars max)
+## Screenshots
 
-```
-Recall Tutor generates original AI-written lectures, illustrations, and quizzes from a topic or question the user provides — it does not aggregate, stream, or provide access to any third-party copyrighted media, catalog, or discovery service.
+In `screenshots`, at the sizes Apple asks for, in this order:
 
-There is no subscription, purchase or account. The AI features run on the user's own Google Gemini API key, which the app asks for on first launch and links to Google to create.
+| File | Screen | Text above it |
+|---|---|---|
+| `1-lecture.png` | A lecture card with an illustration | Any topic, made clear |
+| `2-voice.png` | The voice tutor talking about a card with a diagram | A tutor you can talk to |
+| `3-quiz.png` | A quiz question | See what stuck |
+| `4-result.png` | The result of a quiz | Watch your progress |
+| `5-topics.png` | The home screen | Start with a suggestion |
 
-To test, enter this key when asked: [ADD A GEMINI KEY MADE FOR THE REVIEW]
-
-Technical details for review:
-
-• AI: Lectures, quizzes, illustrations and videos are made by Google's Gemini API, called directly from the device with the user's key. The key is kept in the Keychain.
-
-• VOICE TUTOR: A live voice conversation with Gemini about the lecture. Microphone access is requested only when the user taps Ask.
-
-• NO THIRD-PARTY CONTENT: Recall Tutor does not access, stream, or redistribute any copyrighted or proprietary third-party content. All lecture, quiz, and illustration content is generated fresh by the AI model in response to the user's topic.
-```
-
----
-
-## Screenshots Text Overlays
-
-Use these as text overlays on your App Store screenshots:
-
-1. **"Pick any topic, get a lecture"** — Show the home screen with topic categories
-2. **"Bite-sized cards, your reading level"** — Show a lecture card with an AI illustration
-3. **"Talk it through with a voice tutor"** — Show the voice tutor controls mid-lecture
-4. **"Test what you just learned"** — Show the quiz view with a question
-5. **"See how you did"** — Show the scorecard
-
----
-
-## App Store Version Release
-
-Recommended: **Manually release this version** — so you can verify everything
-looks right in the store listing before it goes live.
+`iphone-6.9` is 1320 × 2868 and `ipad-13` is 2064 × 2752.

@@ -104,12 +104,6 @@ struct ScorecardView: View {
                 }
                 .buttonStyle(.glass)
             }
-
-            Text("Concepts you missed will resurface in later sessions.")
-                .font(.appBody(size: 13))
-                .multilineTextAlignment(.center)
-                .foregroundStyle(Theme.textTertiary)
-                .frame(maxWidth: 260)
         }
         .padding(28)
         .background(Theme.surface)

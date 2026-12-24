@@ -56,7 +56,7 @@ struct APIKeySetupView: View {
             Text("1. Get a key")
                 .font(.appBody(size: 19, weight: .semibold))
                 .foregroundStyle(Theme.textPrimary)
-            Text("Sign in with your Google account, tap Create API Key, then copy it. It takes about a minute. Lectures, quizzes and the voice tutor are free up to a limit. Illustrations and videos need billing turned on at Google.")
+            Text("Sign in with your Google account, tap Create API Key, then copy it. It takes about a minute, and you have to be 18 or older. Lectures, quizzes and the voice tutor are free up to a limit. Illustrations and videos need billing turned on at Google.")
                 .font(.appBody(size: 16))
                 .foregroundStyle(Theme.textSecondary)
             Link(destination: AppLinks.geminiKey) {
