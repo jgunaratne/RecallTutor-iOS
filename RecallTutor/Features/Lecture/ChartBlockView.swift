@@ -4,8 +4,8 @@ import SwiftUI
 
 /// A bar, line or pie chart.
 struct ChartBlockView: View {
-    /// Slices of a pie, dark enough for white text. Bars and lines only need the first.
-    private static let palette = [0xC2410C, 0x1E3A5F, 0x0F766E, 0x92400E, 0x57534E, 0x9F0B2D].map { Color(hex: $0) }
+    /// Slices of a pie. Bars and lines only need the first.
+    private static let palette = [0xEA580C, 0x1E3A5F, 0x0F766E, 0x92400E, 0x57534E, 0x9F0B2D].map { Color(hex: $0) }
     private static let plotHeight: CGFloat = 190
     private static let rowHeight: CGFloat = 34
 

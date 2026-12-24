@@ -74,8 +74,9 @@ the models and call their methods, and don't change state that belongs to a mode
 
 ## Design
 
-- **One accent color**, dark enough for text and for white text on it. Green and red are only
-  for right and wrong, and always come with an icon.
+- **One accent color**, a bright orange. White on it doesn't reach WCAG AA for small text
+  (3.6:1). That's a deliberate choice for its look. Green and red are only for right and wrong,
+  and always come with an icon.
 - **Buttons:** `.primary` for the main thing on a screen, `.secondary` for the alternative.
 - **Text size:** everything follows the text size of the phone. Bars stop growing earlier, with
   `barTextSize()`, because they have to stay on one line.

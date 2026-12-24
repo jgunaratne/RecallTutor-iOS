@@ -22,7 +22,7 @@ subscription. Version 2.0 has neither.
 ## 3. App Store Connect
 
 - [ ] Subscriptions: remove Recall Tutor Pro (`com.gunaratne.recalltutor.promonthly`) from sale. People who already subscribe keep being charged until they cancel or the subscription is removed from sale. Decide about refunds
-- [ ] Privacy policy: publish the new https://gunaratne.com/recall-tutor/privacy. The text is in `PRIVACY.md`
+- [x] Privacy policy: the new https://gunaratne.com/recall-tutor/privacy is live (December 24). The text is in `PRIVACY.md`
 - [ ] App Privacy: go through the answers again. There are no accounts, purchases or analytics now. AI requests go to Google with the person's own key: decide whether to declare them (User Content and Audio Data, for App Functionality)
 - [ ] Age rating: answer the current questions, including the ones about AI
 - [ ] New version 2.0, with the text from `APP_STORE_CONTENT.md` and the pictures from `screenshots`
