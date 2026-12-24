@@ -7,7 +7,7 @@ struct ReviewAccessTests {
 
     @Test(arguments: [
         (code, true), (code.lowercased(), true), (code.replacing("-", with: ""), true),
-        ("AIzaSyA-0123456789abcdefghijklmnopqrstu", false), ("RECALL", false),
+        ("AIza" + String(repeating: "x", count: 35), false), ("RECALL", false),
         (code + "-EXTRA", false), ("", false),
     ])
     func tellsCodesFromKeys(text: String, isCode: Bool) {
