@@ -27,7 +27,7 @@ speaker. Tests have their own versions of both.
 | `Topics` | The topics that come with the app |
 | `Live` | `VoiceTutor` decides what the tutor talks about, `LiveSession` is its conversation over a WebSocket |
 | `Video` | `SceneRenderer` has scenes made, `VideoEditor` puts them together |
-| `Storage` | `ConversationHistory` and `TopicCache`, in JSON files |
+| `Storage` | `ConversationHistory` and `TopicStock`, in JSON files |
 
 ## The app
 
@@ -61,10 +61,13 @@ the models and call their methods, and don't change state that belongs to a mode
   text is added, and a test makes sure of that.
 - **Cancelling.** Closing a lecture cancels writing it. A cancelled stream ends without an
   error, so check `Task.isCancelled` before saving anything.
-- **The student pays.** Lectures, illustrations and videos are kept and used again. Topic
-  suggestions are kept for a day.
-- **Old files.** History and topics have to stay readable for people who update. Tests
-  cover the formats in the App Store. A history file that can't be read is copied before
+- **The student pays.** Lectures, illustrations and videos are kept and used again. Topics
+  are asked for in batches that last three launches.
+- **New topics.** Each launch shows topics the student hasn't seen, and so does coming back
+  after an hour. `TopicStock` has the next ones waiting, so they appear right away, and
+  remembers the last 60 in each section. `TopicsModel` refills it in the background.
+- **Old files.** The history has to stay readable for people who update. Tests cover the
+  format in the App Store. A history file that can't be read is copied before
   it's replaced.
 - **Audio.** One engine plays and records, with Apple's echo cancellation. The microphone
   isn't touched until the first question. See `TutorAudio`.

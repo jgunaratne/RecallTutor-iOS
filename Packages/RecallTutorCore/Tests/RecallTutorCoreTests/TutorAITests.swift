@@ -29,7 +29,7 @@ struct TutorAITests {
 
     @Test func comesUpWithTopics() async throws {
         let tutor = try tutor(answering: #"{"topics":[{"label":"Sky","prompt":"Why?"}]}"#)
-        #expect(try await tutor.topics(category: .science, readingLevel: .high) == [Topic(label: "Sky", prompt: "Why?")])
+        #expect(try await tutor.topics(category: .science, readingLevel: .high, count: 1) == [Topic(label: "Sky", prompt: "Why?")])
     }
 
     @Test func writesVideoScripts() async throws {

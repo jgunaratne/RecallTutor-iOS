@@ -50,21 +50,6 @@ struct StorageTests {
         _ = history.start(with: "New")
         #expect(try String(contentsOf: url.appendingPathExtension("unreadable"), encoding: .utf8) == "not json")
     }
-
-    @Test func keepsTopicsForADay() throws {
-        let cache = TopicCache(fileURL: url)
-        let now = Date()
-        cache.save([.science: [Topic(label: "Sky", prompt: "Why?")]], for: .high, now: now)
-        let saved = try #require(cache.load(for: .high, now: now.addingTimeInterval(3600)))
-        #expect(saved.topics[.science]?.first?.label == "Sky" && saved.isFresh)
-        #expect(cache.load(for: .high, now: now.addingTimeInterval(25 * 3600))?.isFresh == false)
-        #expect(cache.load(for: .middle) == nil)
-    }
-
-    @Test func readsTopicsFromOlderVersions() throws {
-        try Data(#"{"readingLevel":"high","topics":{"Science":[{"label":"Sky","prompt":"Why?"}]}}"#.utf8).write(to: url)
-        #expect(TopicCache(fileURL: url).load(for: .high)?.isFresh == false)
-    }
 }
 
 struct TopicCatalogTests {

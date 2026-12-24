@@ -14,11 +14,12 @@ struct RecallTutorApp: App {
         Self.registerFonts()
         let settings = AISettings()
         let preferences = StudyPreferences()
+        let history = ConversationHistory()
         _settings = State(initialValue: settings)
         _preferences = State(initialValue: preferences)
-        _topics = State(initialValue: TopicsModel(preferences: preferences, access: settings))
+        _topics = State(initialValue: TopicsModel(preferences: preferences, access: settings, history: history))
         _lecture = State(initialValue: LectureModel(
-            history: ConversationHistory(), preferences: preferences, access: settings
+            history: history, preferences: preferences, access: settings
         ) { topic, level in
             VoiceTutor(topic: topic, readingLevel: level, access: settings, audio: TutorAudio())
         })
@@ -41,8 +42,12 @@ struct RecallTutorApp: App {
         }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
-            case .background: lecture.voiceTutor?.suspend()
-            case .active: lecture.voiceTutor?.resumeAfterSuspension()
+            case .background:
+                lecture.voiceTutor?.suspend()
+                topics.appLeft()
+            case .active:
+                lecture.voiceTutor?.resumeAfterSuspension()
+                Task { await topics.appReturned() }
             default: break
             }
         }

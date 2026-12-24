@@ -20,20 +20,21 @@ struct HomeView: View {
                     ForEach(TopicCategory.allCases, id: \.self) { category in
                         VStack(alignment: .leading, spacing: 12) {
                             sectionTitle(category)
-                            if topics.isLoading {
-                                placeholders
+                            if let suggestions = topics.topics[category] {
+                                topicGrid(category, suggestions, status: status)
                             } else {
-                                topicGrid(category, status: status)
+                                placeholders
                             }
                         }
                     }
                 }
-                .animation(.easeOut(duration: 0.35), value: topics.isLoading)
+                .animation(.easeOut(duration: 0.35), value: topics.topics)
                 .padding(20)
                 .readableWidth()
             }
             .refreshable {
-                await topics.refresh()
+                // SwiftUI cancels a refresh when the view changes, which replacing the topics does.
+                await Task { await topics.showNew() }.value
             }
             .scrollDismissesKeyboard(.interactively)
             .onTapGesture {
@@ -48,7 +49,10 @@ struct HomeView: View {
             .padding(.vertical, 8)
             .readableWidth()
         }
-        .task(id: topics.source) { await topics.load() }
+        .task(id: topics.source) {
+            // Not cancelled when a lecture is opened, so the topics are there afterwards.
+            await Task { await topics.load() }.value
+        }
     }
 
     private func sectionTitle(_ category: TopicCategory) -> some View {
@@ -78,10 +82,12 @@ struct HomeView: View {
         }
     }
 
-    private func topicGrid(_ category: TopicCategory, status: [String: TopicStatus]) -> some View {
+    private func topicGrid(
+        _ category: TopicCategory, _ suggestions: [Topic], status: [String: TopicStatus]
+    ) -> some View {
         GlassEffectContainer(spacing: 8) {
             FlowLayout(spacing: 8) {
-                ForEach(topics.topics[category] ?? [], id: \.prompt) { topic in
+                ForEach(suggestions, id: \.prompt) { topic in
                     TopicChip(topic: topic, status: status[topic.prompt]) {
                         lecture.open(topic: topic.prompt)
                     }

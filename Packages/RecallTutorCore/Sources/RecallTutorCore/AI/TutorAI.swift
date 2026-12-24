@@ -87,7 +87,7 @@ public struct TutorAI: Sendable {
           "properties": {
             "topics": {
               "type": "array",
-              "description": "A list of 5 topics generated for the user.",
+              "description": "The topics.",
               "items": {
                 "type": "object",
                 "properties": {
@@ -102,11 +102,16 @@ public struct TutorAI: Sendable {
         }
         """
 
-    public func topics(category: TopicCategory, readingLevel: ReadingLevel, excluding: Set<String> = []) async throws -> [Topic] {
+    /// - Parameters:
+    ///   - studied: What the student has had lectures on, most recent first.
+    ///   - shown: Labels of topics that were suggested before.
+    public func topics(
+        category: TopicCategory, readingLevel: ReadingLevel, count: Int, studied: [String] = [], shown: [String] = []
+    ) async throws -> [Topic] {
         struct Answer: Decodable { var topics: [Topic] }
 
         let answer: Answer = try await client.generate(GenerationRequest(
-            prompt: Prompts.topicGenerationUserPrompt(excluding: excluding),
+            prompt: Prompts.topicGenerationUserPrompt(count: count, studied: studied, shown: shown),
             systemPrompt: Prompts.topicGenerationSystemPrompt(category: category.rawValue, level: readingLevel),
             schema: Self.topicsSchema,
             effort: .minimal))

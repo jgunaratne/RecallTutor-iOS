@@ -29,7 +29,7 @@ Pick any topic. Get a short lecture on clear visual cards, a voice tutor who tal
 ```
 Recall Tutor turns any topic into a short lecture you'll actually remember.
 
-Pick a suggestion from science, humanities, social science, business, technology or careers, or type a question of your own. You get a lecture on clear cards with charts and diagrams, written at the level you choose, from the basics to university.
+Pick a suggestion from science, humanities, social science, business, technology or careers, or type a question of your own. There are new suggestions every time you open the app. You get a lecture on clear cards with charts and diagrams, written at the level you choose, from the basics to university.
 
 A TUTOR YOU CAN TALK TO
 The voice tutor talks you through each card. Tap Ask to interrupt with a question and hear the answer, then carry on where you were.
@@ -69,7 +69,10 @@ study,learn,flashcards,gemini,explain,topics,science,history,math,cards,test,kno
 Recall Tutor is now free, with no account and no subscription. It runs on your own Gemini key from Google, and the app shows you how to get one.
 
 • A better voice tutor: clearer sound, stops as soon as you ask something or turn the card, and keeps going when you connect headphones or your network drops
+• New topics to explore every time you open the app
+• A cleaner design that's easier to read, also on iPad and at large text sizes
 • The latest Gemini models for lectures, quizzes, illustrations, videos and voice
+• Keep reading while your video is being made
 • Lectures that were interrupted can be finished
 • Dollar amounts and math symbols show correctly
 

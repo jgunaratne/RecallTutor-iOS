@@ -10,13 +10,14 @@ subscription. Version 2.0 has neither.
 
 ## 2. Try it on an iPhone
 
-- [x] A first try with a real key went well (December 23). These still need a closer look:
+- [x] A first try with a real key went well (December 23), before the redesign of December 24. Check these in the current version:
 - [ ] Ask, on the speaker and with AirPods. Ask again after connecting or disconnecting them
 - [ ] A phone call during a lecture, then Reconnect. Lock and unlock the phone
 - [ ] A whole quiz, then Go Deeper
-- [ ] With billing on: illustrations, and a 30 second video
+- [ ] With billing on: illustrations, and a 30 second video. Take the quiz while the video is being made, then play it
 - [ ] Update from version 1.2 rather than installing fresh: the saved lectures are still there
 - [ ] VoiceOver, and the largest text size
+- [ ] Close the app and open it again a few times with a real key: new topics each time, and none that came before
 
 ## 3. App Store Connect
 

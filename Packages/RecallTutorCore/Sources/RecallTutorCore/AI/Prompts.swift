@@ -167,7 +167,7 @@ enum Prompts {
 
     static func topicGenerationSystemPrompt(category: String, level: ReadingLevel) -> String {
         """
-        You are the topic generation engine for Recall Tutor. Your job is to generate exactly 5 interesting, educational, and engaging study topics for the user.
+        You are the topic generation engine for Recall Tutor. Your job is to generate interesting, educational, and engaging study topics for the user.
 
         Category: \(category)
         Reading level: \(level.rawValue) (elementary, middle, high, university)
@@ -175,7 +175,9 @@ enum Prompts {
         \(audience)
 
         CRITICAL FORMATTING:
-        - Output EXACTLY 5 topics matching the specified reading level and category.
+        - Every topic must match the specified reading level and category.
+        - Vary them. Cover different fields within the category, and mix well-known subjects with ones that surprise people: how an everyday thing works, a turning point, an unsolved question, a common belief that's wrong.
+        - Never put two similar topics in one list, and put the most intriguing ones first.
         - For "Science", focus on natural sciences, math, technology, and engineering (physics, biology, chemistry, astronomy, programming, etc.).
         - For "Humanities", focus on history, philosophy, literature, art, music, languages, and religion.
         - For "Social Science", focus on psychology, economics, sociology, political science, and geography.
@@ -185,14 +187,28 @@ enum Prompts {
         """
     }
 
-    static func topicGenerationUserPrompt(excluding: Set<String>) -> String {
-        var prompt = "Generate 5 fresh and interesting topics."
-        if !excluding.isEmpty {
-            prompt += "\n\nCRITICAL — NO REPEAT TOPICS: The following prompts or topics are ALREADY shown. You MUST NOT repeat, rephrase, or return similar topics to these:\n"
-            for item in Array(excluding).sorted().prefix(50) {
-                prompt += "- \(item)\n"
-            }
+    static func topicGenerationUserPrompt(count: Int, studied: [String], shown: [String]) -> String {
+        var prompt = "Generate exactly \(count) fresh and interesting topics."
+        if !studied.isEmpty {
+            prompt += """
+
+
+                The user has studied these, most recent first. Where one fits this category, let about one topic in five follow naturally from it. Do not repeat them:
+                \(list(studied))
+                """
+        }
+        if !shown.isEmpty {
+            prompt += """
+
+
+                CRITICAL — NO REPEAT TOPICS: These were suggested before. Do NOT repeat, rephrase, or return similar topics:
+                \(list(shown))
+                """
         }
         return prompt
+    }
+
+    private static func list(_ items: [String]) -> String {
+        items.map { "- \($0)" }.joined(separator: "\n")
     }
 }
