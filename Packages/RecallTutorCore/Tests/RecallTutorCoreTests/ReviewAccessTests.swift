@@ -3,7 +3,7 @@ import Testing
 @testable import RecallTutorCore
 
 struct ReviewAccessTests {
-    private static let code = "RECALL-ZVBWM-ESRAV-FCT5P-RSZ69"
+    private static let code = "RECALL-AAAAA-BBBBB-CCCCC-DDDDD"
 
     @Test(arguments: [
         (code, true), (code.lowercased(), true), (code.replacing("-", with: ""), true),
