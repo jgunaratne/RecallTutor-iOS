@@ -1,42 +1,31 @@
 import Foundation
 import Observation
-import RecallTutorCore
 
-struct MasteryChange {
-    let before: MasteryLevel
-    let after: TopicMastery
+/// What a quiz did for how well a topic is known.
+public struct MasteryChange: Sendable {
+    public let before: MasteryLevel
+    public let after: TopicMastery
 }
 
 /// Runs a quiz: gets the questions and the feedback, keeps the time, and tells the voice
 /// tutor what's happening.
 @MainActor @Observable
-final class QuizModel {
-    enum Phase {
+public final class QuizModel {
+    public enum Phase {
         case intro, question, reveal, scorecard
     }
 
-    private static let introLines = [
-        "Test your understanding of the concepts with this short quiz.",
-        "A quick check for understanding. Let's begin.",
-        "Let's see how well you master the material from the explanation.",
-        "Time to put that reading to the test. Let's begin the quiz.",
-        "Let's check your understanding of these concepts. Let's begin.",
-    ]
-    private static let introLength: Duration = .seconds(2)
-
-    let introLine = introLines.randomElement() ?? ""
-
-    private(set) var game: QuizGame
-    private(set) var phase = Phase.intro
-    private(set) var isLoading = false
+    public private(set) var game: QuizGame
+    public private(set) var phase = Phase.intro
+    public private(set) var isLoading = false
     /// Why the next question couldn't be loaded.
-    private(set) var errorMessage: String?
-    private(set) var questionShownAt = Date()
-    private(set) var masteryChange: MasteryChange?
+    public private(set) var errorMessage: String?
+    public private(set) var questionShownAt = Date()
+    public private(set) var masteryChange: MasteryChange?
 
     private let readingLevel: ReadingLevel
-    private let tutor = AISettings.shared.tutor
-    let voiceTutor: VoiceTutor?
+    private let tutor: TutorAI
+    public let voiceTutor: VoiceTutor?
     @ObservationIgnored private let onFinish: (QuizRecord) -> MasteryChange?
 
     /// The next question, loaded while the student reads the feedback.
@@ -46,15 +35,16 @@ final class QuizModel {
     @ObservationIgnored private var timerTask: Task<Void, Never>?
 
     init(
-        game: QuizGame, readingLevel: ReadingLevel, voiceTutor: VoiceTutor?,
-        onFinish: @escaping (QuizRecord) -> MasteryChange?
+        game: QuizGame, readingLevel: ReadingLevel, tutor: TutorAI, voiceTutor: VoiceTutor?,
+        introLength: Duration = .seconds(2), onFinish: @escaping (QuizRecord) -> MasteryChange?
     ) {
         self.game = game
         self.readingLevel = readingLevel
+        self.tutor = tutor
         self.voiceTutor = voiceTutor
         self.onFinish = onFinish
         voiceTutor?.quizStateChanged(isActive: true)
-        loadNextQuestion(after: Self.introLength)
+        loadNextQuestion(after: introLength)
     }
 
     func stop() {
@@ -65,7 +55,7 @@ final class QuizModel {
     // MARK: - Questions
 
     /// Move on, or try again if that failed.
-    func next() {
+    public func next() {
         guard !isLoading else { return }
         if phase == .reveal, game.isLastQuestion {
             finish()
@@ -135,7 +125,7 @@ final class QuizModel {
 
     // MARK: - Answers
 
-    func answer(_ index: Int) {
+    public func answer(_ index: Int) {
         guard let question = game.question, let isCorrect = game.answer(index),
               let correct = question.answers.first(where: \.isCorrect)
         else { return }
@@ -181,6 +171,6 @@ final class QuizModel {
 
     // MARK: - Looking back
 
-    func goBack() { game.goBack() }
-    func goForward() { game.goForward() }
+    public func goBack() { game.goBack() }
+    public func goForward() { game.goForward() }
 }

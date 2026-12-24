@@ -10,6 +10,7 @@ extension View {
 private struct ShimmerBand: View {
     let color: Color
     let delay: TimeInterval
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
     /// From just off the leading edge to just off the trailing one.
     @State private var position: CGFloat = -1
 
@@ -20,6 +21,7 @@ private struct ShimmerBand: View {
                 .offset(x: position * geometry.size.width)
         }
         .onAppear {
+            guard !reducesMotion else { return }
             withAnimation(.easeInOut(duration: 1.4).repeatForever(autoreverses: false).delay(delay)) {
                 position = 1.2
             }

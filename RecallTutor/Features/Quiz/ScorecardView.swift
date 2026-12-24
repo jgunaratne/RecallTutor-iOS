@@ -10,6 +10,7 @@ struct ScorecardView: View {
     let onReturnToHome: () -> Void
     let onGoDeeper: () -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
     @State private var ringProgress: Double = 0
 
     private var ratio: Double { Double(score) / Double(total) }
@@ -17,17 +18,17 @@ struct ScorecardView: View {
     private var isZero: Bool { score == 0 }
 
     private var headline: String {
-        if isPerfect { return "Excellent result" }
-        if isZero { return "Conceptual gaps" }
-        return ratio >= 0.6 ? "Solid performance" : "Developing understanding"
+        if isPerfect { return "Perfect score" }
+        if isZero { return "Worth another look" }
+        return ratio >= 0.6 ? "Good work" : "Getting there"
     }
 
     private var subline: String {
-        if isPerfect { return "Great job! You have fully mastered these concepts." }
-        if isZero { return "Reviewing the material and trying again is recommended." }
+        if isPerfect { return "You understood everything in this lecture." }
+        if isZero { return "Read the lecture again, then take another quiz." }
         return ratio >= 0.6
-            ? "You got most of them. Ready for more advanced questions next time?"
-            : "A good start, but there are a few core traps to watch out for."
+            ? "You got most of the questions right."
+            : "Reading the lecture again will help with the ones you missed."
     }
 
     private var ringColor: Color {
@@ -46,7 +47,7 @@ struct ScorecardView: View {
                     .rotationEffect(.degrees(-90))
                 VStack(spacing: 2) {
                     Text("\(score)/\(total)")
-                        .font(.appBody(size: 22, weight: .semibold))
+                        .font(.appBody(size: 28, weight: .semibold))
                         .monospacedDigit()
                         .foregroundStyle(Theme.textPrimary)
                     Text("\(Int((ratio * 100).rounded()))%")
@@ -55,9 +56,11 @@ struct ScorecardView: View {
                         .foregroundStyle(Theme.textTertiary)
                 }
             }
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
             .frame(width: 128, height: 128)
+            .accessibilityElement(children: .combine)
             .onAppear {
-                withAnimation(.easeOut(duration: 1)) { ringProgress = ratio }
+                withAnimation(reducesMotion ? nil : .easeOut(duration: 1)) { ringProgress = ratio }
             }
 
             VStack(spacing: 8) {
@@ -72,7 +75,7 @@ struct ScorecardView: View {
             }
 
             if streak > 0 {
-                Text("Streak · \(streak) in a row")
+                Text("\(streak) in a row")
                     .font(.appBody(size: 13, weight: .semibold))
                     .foregroundStyle(Theme.amberText)
                     .padding(.horizontal, 10)
@@ -86,53 +89,55 @@ struct ScorecardView: View {
             }
 
             VStack(spacing: 8) {
-                Button(action: onGoDeeper) {
-                    Text("Go deeper on this topic")
-                        .font(.appBody(size: 17, weight: .medium))
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 44)
-                }
-                .buttonStyle(.glassProminent)
-                .tint(Theme.accentStrong)
-                Button(action: onReturnToHome) {
-                    Text("Return to home")
-                        .font(.appBody(size: 17, weight: .medium))
-                        .foregroundStyle(Theme.textPrimary)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 44)
-                }
-                .buttonStyle(.glass)
+                Button("Go Deeper on This Topic", action: onGoDeeper)
+                    .buttonStyle(.primary)
+                Button("Return to Home", action: onReturnToHome)
+                    .buttonStyle(.secondary)
             }
         }
-        .padding(28)
+        .padding(24)
         .background(Theme.surface)
         .clipShape(RoundedRectangle(cornerRadius: 14))
         .shadow(color: .black.opacity(0.035), radius: 14, y: 4)
         .frame(maxWidth: 400)
     }
 
+    private var masteryTitle: some View {
+        Text("Topic mastery")
+            .font(.appBody(size: 15, weight: .semibold))
+            .foregroundStyle(Theme.textPrimary)
+    }
+
+    /// Celebrates getting better: "Learning → Developing"
+    private func masteryLevel(_ change: MasteryChange) -> some View {
+        let level = change.after.level
+        return Text(change.before < level ? "\(change.before.label) → \(level.label)" : level.label)
+            .font(.appBody(size: 15, weight: .semibold))
+            .foregroundStyle(level.textColor)
+    }
+
     private func masteryPanel(_ change: MasteryChange) -> some View {
         let mastery = change.after
         return VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("TOPIC MASTERY")
-                    .font(.appBody(size: 13, weight: .medium))
-                    .tracking(0.5)
-                    .foregroundStyle(Theme.textTertiary)
-                Spacer()
-                // Celebrates getting better: "Learning → Developing"
-                Text(change.before < mastery.level
-                     ? "\(change.before.label) → \(mastery.level.label)" : mastery.level.label)
-                    .font(.appBody(size: 13, weight: .semibold))
-                    .foregroundStyle(mastery.level.textColor)
+            // One above the other when the text is too large for one line.
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    masteryTitle
+                    Spacer()
+                    masteryLevel(change)
+                }
+                .lineLimit(1)
+                VStack(alignment: .leading, spacing: 2) {
+                    masteryTitle
+                    masteryLevel(change)
+                }
             }
 
             ProgressCapsule(progress: mastery.score, fill: mastery.level.fillColor, track: Theme.borderSubtle)
-            .frame(height: 6)
+                .frame(height: 6)
 
             Text(mastery.feedback)
-                .font(.appBody(size: 13))
+                .font(.appBody(size: 15))
                 .lineSpacing(4)
                 .foregroundStyle(Theme.textSecondary)
         }

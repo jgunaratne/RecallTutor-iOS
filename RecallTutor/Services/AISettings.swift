@@ -4,15 +4,13 @@ import RecallTutorCore
 
 /// The user's own Gemini key, which everything AI runs on.
 @MainActor @Observable
-final class AISettings {
-    static let shared = AISettings()
-
+final class AISettings: GeminiAccess {
     /// Kept in the Keychain. Empty if there isn't one.
     private(set) var geminiKey = ""
 
-    var hasKey: Bool { !geminiKey.isEmpty }
+    var client: GeminiClient? { geminiKey.isEmpty ? nil : GeminiClient(apiKey: geminiKey) }
 
-    private init() {
+    init() {
         Self.removeOldSettings()
         #if DEBUG
         // For the simulator: launch with SIMCTL_CHILD_GEMINI_API_KEY=...
@@ -23,11 +21,6 @@ final class AISettings {
         #endif
         geminiKey = Keychain.load(.gemini) ?? ""
     }
-
-    var client: GeminiClient { GeminiClient(apiKey: geminiKey) }
-
-    /// Lectures, quizzes, topics and video scripts.
-    var tutor: TutorAI { TutorAI(client: client) }
 
     /// Start using a key, once it's known to work.
     func use(_ text: String) async throws {
@@ -46,7 +39,7 @@ final class AISettings {
 
     /// Check that the current key still works.
     func check() async throws {
-        try await client.checkKey()
+        try await client?.checkKey()
     }
 
     /// Earlier versions also supported Claude and OpenAI, and had accounts and a

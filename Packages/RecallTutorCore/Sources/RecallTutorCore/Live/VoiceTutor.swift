@@ -1,23 +1,22 @@
-import AVFoundation
+import Foundation
 import Observation
-import RecallTutorCore
 
 /// The voice tutor for one lecture: the live connection, the microphone and speaker, and
 /// what the tutor should be talking about.
 @MainActor @Observable
-final class VoiceTutor {
-    let topic: String
-    let readingLevel: ReadingLevel
+public final class VoiceTutor {
+    public let topic: String
+    public let readingLevel: ReadingLevel
     /// Chosen once per lecture, so reconnecting doesn't change it.
     private let voice: String
 
     /// A copy of the connection's status, set along with everything that goes with it.
-    private(set) var status: LiveSessionStatus = .idle
-    private(set) var isMicOpen = false
-    private(set) var isSpeaking = false
-    private(set) var errorMessage: String?
+    public private(set) var status: LiveSessionStatus = .idle
+    public private(set) var isMicOpen = false
+    public private(set) var isSpeaking = false
+    public private(set) var errorMessage: String?
 
-    var isMuted = false {
+    public var isMuted = false {
         didSet {
             guard isMuted != oldValue else { return }
             if isMuted {
@@ -30,8 +29,9 @@ final class VoiceTutor {
         }
     }
 
-    @ObservationIgnored private let connection = LiveSession()
-    @ObservationIgnored private let audio = TutorAudio()
+    @ObservationIgnored private let access: any GeminiAccess
+    @ObservationIgnored private let audio: any VoiceAudio
+    @ObservationIgnored private let connection: LiveSession
     @ObservationIgnored private var feed = LectureFeed()
 
     /// What the tutor was last asked to talk about, to go back to if it's cut off.
@@ -58,9 +58,15 @@ final class VoiceTutor {
     @ObservationIgnored private var isSuspended = false
     @ObservationIgnored private var microphoneTask: Task<Void, Never>?
 
-    init(topic: String, readingLevel: ReadingLevel) {
+    public init(
+        topic: String, readingLevel: ReadingLevel, access: any GeminiAccess, audio: any VoiceAudio,
+        connection: LiveSession = LiveSession()
+    ) {
         self.topic = topic
         self.readingLevel = readingLevel
+        self.access = access
+        self.audio = audio
+        self.connection = connection
         voice = LiveTutorPrompts.voice(topic: topic, level: readingLevel)
 
         connection.handlers.statusChanged = { [weak self] in self?.statusChanged(to: $0) }
@@ -86,15 +92,14 @@ final class VoiceTutor {
 
     // MARK: - Connecting
 
-    func connect() {
+    public func connect() {
         // Someone who starts the tutor again wants to hear it.
         connect(resuming: true)
     }
 
     private func connect(resuming: Bool) {
         guard !isLive else { return }
-        let key = AISettings.shared.geminiKey
-        guard !key.isEmpty else {
+        guard let key = access.client?.apiKey else {
             errorMessage = AIError.missingAPIKey.errorDescription
             return
         }
@@ -107,7 +112,7 @@ final class VoiceTutor {
     }
 
     /// Hang up. Safe at any time.
-    func disconnect() {
+    public func disconnect() {
         isSuspended = false
         connection.disconnect()
     }
@@ -121,7 +126,7 @@ final class VoiceTutor {
 
     /// iOS stops the audio and the connection of an app that isn't on screen, so hang up
     /// properly.
-    func suspend() {
+    public func suspend() {
         guard isLive else { return }
         let wasCutOff = isSpeaking || isReplyDue
         disconnect()
@@ -129,7 +134,7 @@ final class VoiceTutor {
         resumesWhenConnected = wasCutOff
     }
 
-    func resumeAfterSuspension() {
+    public func resumeAfterSuspension() {
         guard isSuspended else { return }
         connect(resuming: resumesWhenConnected)
     }
@@ -264,7 +269,7 @@ final class VoiceTutor {
 
     /// Follows the student through the lecture.
     /// - Parameter cards: Only the ones that are completely written.
-    func updateCards(_ cards: [String], current: Int) {
+    public func updateCards(_ cards: [String], current: Int) {
         feed.update(cards: cards, current: current)
         guard isConnected, !isInQuiz, let prompt = feed.takePrompt() else { return }
         subject = .card
@@ -273,7 +278,7 @@ final class VoiceTutor {
 
     // MARK: - Quiz
 
-    func quizStateChanged(isActive: Bool) {
+    public func quizStateChanged(isActive: Bool) {
         isInQuiz = isActive
         // Nothing said about the lecture so far should be heard over the quiz, and the
         // other way around.
@@ -286,24 +291,24 @@ final class VoiceTutor {
         }
     }
 
-    func quizQuestionShown(_ question: String) {
+    public func quizQuestionShown(_ question: String) {
         subject = .question(question)
         say("[QUIZ QUESTION]\n\(question)\n\nA quiz question has appeared! Read it out loud engagingly and let the student think about the answer. Do not reveal the correct answer.")
     }
 
-    func answerGiven(_ answer: String) {
+    public func answerGiven(_ answer: String) {
         subject = .remark
         say("\(answer)\n\nReact to how the student answered. Be concise — one or two sentences. Be encouraging if correct, gently corrective if wrong. Then stop and wait for the next question.")
     }
 
-    func quizFinished(_ result: String) {
+    public func quizFinished(_ result: String) {
         subject = .remark
         say("\(result)\n\nThe quiz has ended and the student is looking at their scorecard. Give a short closing remark on their overall performance — celebrate a strong score, or be warm and encouraging about trying again if they struggled. Two sentences at most, then stop.")
     }
 
     // MARK: - Asking a question
 
-    func toggleMic() {
+    public func toggleMic() {
         if isMicOpen {
             closeMic()
         } else {
@@ -315,7 +320,7 @@ final class VoiceTutor {
         guard isConnected else { return }
         microphoneTask?.cancel()
         microphoneTask = Task { [weak self] in
-            guard await AVAudioApplication.requestRecordPermission() else {
+            guard await self?.audio.requestMicrophone() == true else {
                 self?.errorMessage = "Turn on the microphone in the Settings app"
                 return
             }

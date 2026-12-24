@@ -25,15 +25,6 @@ struct LiveSessionTests {
         return session
     }
 
-    /// Wait for something to become true, for up to five seconds.
-    private func wait(
-        for what: Comment, sourceLocation: SourceLocation = #_sourceLocation,
-        until condition: () -> Bool
-    ) async throws {
-        for _ in 0..<500 where !condition() { try await Task.sleep(for: .milliseconds(10)) }
-        try #require(condition(), what, sourceLocation: sourceLocation)
-    }
-
     @Test func holdsAConversation() async throws {
         let session = try await session()
         defer { session.disconnect(); server.stop() }

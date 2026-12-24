@@ -1,35 +1,37 @@
 import Foundation
 import Observation
-import RecallTutorCore
 
 /// The topics suggested on the home screen: from Gemini if there's a key, and otherwise
 /// ones that come with the app.
 @MainActor @Observable
-final class TopicsModel {
+public final class TopicsModel {
     /// What the topics depend on. A change means finding new ones.
-    struct Source: Equatable {
+    public struct Source: Equatable, Sendable {
         var level: ReadingLevel
         var hasKey: Bool
     }
 
-    private(set) var topics: TopicCache.Topics = [:]
+    public private(set) var topics: TopicCache.Topics = [:]
     /// Sections that are getting more topics.
-    private(set) var loadingMore: Set<TopicCategory> = []
+    public private(set) var loadingMore: Set<TopicCategory> = []
 
-    var isLoading: Bool { topics.isEmpty }
-    var source: Source { Source(level: preferences.readingLevel, hasKey: AISettings.shared.hasKey) }
+    public var isLoading: Bool { topics.isEmpty }
+    public var source: Source { Source(level: preferences.readingLevel, hasKey: access.hasKey) }
 
     private let preferences: StudyPreferences
-    @ObservationIgnored private let cache = TopicCache()
+    private let access: any GeminiAccess
+    @ObservationIgnored private let cache: TopicCache
     /// What `topics` are based on, once they're final.
     @ObservationIgnored private var loadedSource: Source?
 
-    init(preferences: StudyPreferences) {
+    public init(preferences: StudyPreferences, access: any GeminiAccess, cache: TopicCache = TopicCache()) {
         self.preferences = preferences
+        self.access = access
+        self.cache = cache
         topics = cache.load(for: preferences.readingLevel)?.topics ?? [:]
     }
 
-    func load() async {
+    public func load() async {
         let source = source
         guard loadedSource != source else { return }
 
@@ -43,7 +45,7 @@ final class TopicsModel {
     }
 
     /// Replace all of them.
-    func refresh() async {
+    public func refresh() async {
         topics = [:]
         // SwiftUI cancels a refresh when the view changes, which emptying the topics does.
         await Task { await generate(for: source) }.value
@@ -51,8 +53,7 @@ final class TopicsModel {
 
     private func generate(for source: Source) async {
         var found: TopicCache.Topics = [:]
-        if source.hasKey {
-            let tutor = AISettings.shared.tutor
+        if let tutor = access.tutor {
             await withTaskGroup(of: (TopicCategory, [Topic]?).self) { group in
                 for category in TopicCategory.allCases {
                     group.addTask {
@@ -74,15 +75,15 @@ final class TopicsModel {
         if isFromGemini { cache.save(found, for: source.level) }
     }
 
-    func loadMore(in category: TopicCategory) async {
+    public func loadMore(in category: TopicCategory) async {
         guard loadingMore.insert(category).inserted else { return }
         defer { loadingMore.remove(category) }
 
         let source = source
         let shown = Set((topics[category] ?? []).map(\.prompt))
         var more: [Topic] = []
-        if source.hasKey {
-            more = (try? await AISettings.shared.tutor.topics(
+        if let tutor = access.tutor {
+            more = (try? await tutor.topics(
                 category: category, readingLevel: source.level, excluding: shown)) ?? []
             more.removeAll { shown.contains($0.prompt) }
         }

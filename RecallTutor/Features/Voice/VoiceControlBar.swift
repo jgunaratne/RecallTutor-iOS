@@ -1,18 +1,14 @@
 import RecallTutorCore
 import SwiftUI
 
-/// Compact voice-tutor controls — speaker mute/unmute (or connect), and an
-/// "Ask Question" mic pill while connected. Designed to sit inside a shared
-/// liquid-glass capsule (the lecture/quiz bottom navigation bars), so the
-/// buttons carry only tinted state fills rather than their own glass.
+/// The voice tutor's speaker, and the button to ask something while it's connected.
+/// Sits in a `NavigationCapsule`, so the buttons have no glass of their own.
 struct VoiceControlBar: View {
     let tutor: VoiceTutor
 
     var body: some View {
         HStack(spacing: 6) {
-            // A dropped connection replaces the speaker with an explicit
-            // reconnect affordance — a slashed speaker read as "muted", so the
-            // one tap that would bring the tutor back went undiscovered.
+            // Instead of a slashed speaker, which looks muted rather than disconnected.
             if tutor.status == .error {
                 reconnectPill
             } else {
@@ -20,14 +16,6 @@ struct VoiceControlBar: View {
 
                 if tutor.status == .connected {
                     micPill
-                }
-
-                if let error = tutor.errorMessage {
-                    Text(error)
-                        .font(.appBody(size: 13))
-                        .foregroundStyle(Theme.danger)
-                        .lineLimit(1)
-                        .frame(maxWidth: 110)
                 }
             }
         }
@@ -43,9 +31,10 @@ struct VoiceControlBar: View {
                 Text("Reconnect")
                     .font(.appBody(size: 15, weight: .medium))
             }
+            .fixedSize()
             .foregroundStyle(Theme.danger)
             .padding(.horizontal, 12)
-            .frame(height: 36)
+            .frame(height: 40)
             .background(Theme.danger.opacity(0.12), in: .capsule)
             .overlay {
                 Capsule().stroke(Theme.danger.opacity(0.35), lineWidth: 1)
@@ -79,7 +68,7 @@ struct VoiceControlBar: View {
                 }
             }
             .foregroundStyle(speakerTint)
-            .frame(width: 44, height: 36)
+            .frame(width: 44, height: 40)
             .background(speakerFill, in: .capsule)
             .background {
                 if tutor.isSpeaking && !tutor.isMuted {
@@ -128,19 +117,20 @@ struct VoiceControlBar: View {
             tutor.toggleMic()
         } label: {
             HStack(spacing: 5) {
-                Image(systemName: tutor.isMicOpen ? "mic.fill" : "mic.slash")
+                Image(systemName: tutor.isMicOpen ? "mic.fill" : "mic")
                     .font(.system(size: 17, weight: .medium))
-                Text("Ask")
+                Text(tutor.isMicOpen ? "Stop" : "Ask")
                     .font(.appBody(size: 15, weight: .medium))
             }
-            .foregroundStyle(tutor.isMicOpen ? Color.red : Theme.textSecondary)
+            .fixedSize()
+            .foregroundStyle(tutor.isMicOpen ? Theme.danger : Theme.textSecondary)
             .padding(.horizontal, 12)
-            .frame(height: 36)
-            .background(tutor.isMicOpen ? Color.red.opacity(0.12) : .clear, in: .capsule)
+            .frame(height: 40)
+            .background(tutor.isMicOpen ? Theme.danger.opacity(0.12) : .clear, in: .capsule)
             .overlay {
                 if tutor.isMicOpen {
                     Capsule()
-                        .stroke(Color.red.opacity(0.4), lineWidth: 1.5)
+                        .stroke(Theme.danger.opacity(0.4), lineWidth: 1.5)
                         .modifier(PulseEffect())
                 }
             }
@@ -151,8 +141,26 @@ struct VoiceControlBar: View {
     }
 }
 
+/// What went wrong with the voice tutor, above the bar with its buttons.
+struct VoiceNotice: View {
+    let tutor: VoiceTutor
+
+    var body: some View {
+        if let message = tutor.errorMessage {
+            Text(message)
+                .font(.appBody(size: 15))
+                .foregroundStyle(Theme.danger)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 24)
+                .padding(.top, 6)
+                .readableWidth()
+        }
+    }
+}
+
 /// Continuous soft pulse used for the speaking ring and live mic border.
 private struct PulseEffect: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
     @State private var pulsing = false
 
     func body(content: Content) -> some View {
@@ -160,6 +168,6 @@ private struct PulseEffect: ViewModifier {
             .scaleEffect(pulsing ? 1.35 : 1)
             .opacity(pulsing ? 0 : 0.9)
             .animation(.easeOut(duration: 1.5).repeatForever(autoreverses: false), value: pulsing)
-            .onAppear { pulsing = true }
+            .onAppear { pulsing = !reducesMotion }
     }
 }

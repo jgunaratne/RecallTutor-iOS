@@ -5,12 +5,14 @@ struct NavigationCapsule<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        HStack { content }
+        HStack(spacing: 4) { content }
+            .barTextSize()
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
             .glassEffect(.regular, in: .capsule)
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
+            .readableWidth()
     }
 }
 
@@ -47,25 +49,21 @@ struct ChevronButton: View {
 
 /// The main action in a `NavigationCapsule`.
 struct ProminentNextButton: View {
-    /// Just an arrow without one.
-    var title: LocalizedStringKey?
+    let title: LocalizedStringKey
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 4) {
-                if let title {
-                    Text(title).font(.appBody(size: 17, weight: .medium))
-                }
-                Image(systemName: "chevron.right")
-                    .font(.system(size: title == nil ? 17 : 13, weight: .semibold))
+                Text(title).font(.appBody(size: 17, weight: .semibold))
+                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold))
             }
+            .fixedSize()
             .foregroundStyle(.white)
             .padding(.horizontal, 14)
-            .frame(height: 36)
-            .background(Theme.accentGradient, in: .capsule)
+            .frame(height: 40)
+            .background(Theme.accent, in: .capsule)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(title ?? "Next")
     }
 }

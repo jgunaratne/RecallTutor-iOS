@@ -12,21 +12,23 @@ struct TopicChip: View {
             HStack(spacing: 5) {
                 if status == .quizzed {
                     Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 13))
+                        .font(.footnote)
                         .foregroundStyle(Theme.correctBorder)
                 } else if status == .started {
                     Image(systemName: "circle.lefthalf.filled")
-                        .font(.system(size: 13))
+                        .font(.footnote)
                         .foregroundStyle(Theme.amberBar)
                 }
                 Text(topic.label)
                     .font(.appBody(size: 17))
                     .foregroundStyle(Theme.textPrimary)
+                    .multilineTextAlignment(.leading)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
-            .glassEffect(.regular.interactive())
+            .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 22))
         }
+        .accessibilityValue(status == .quizzed ? "Quiz taken" : status == .started ? "Started" : "")
     }
 }
 

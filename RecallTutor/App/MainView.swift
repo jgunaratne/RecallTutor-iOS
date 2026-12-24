@@ -1,8 +1,10 @@
+import RecallTutorCore
 import SwiftUI
 
 /// The home screen or the lecture, with everything that can appear over them.
 struct MainView: View {
     @Environment(LectureModel.self) private var lecture
+    @Environment(AISettings.self) private var settings
     @State private var isSidebarOpen = false
     @State private var showsSettings = false
 
@@ -45,7 +47,7 @@ struct MainView: View {
             Text(message)
         }
         .onAppear {
-            if !AISettings.shared.hasKey { lecture.showsKeySetup = true }
+            if !settings.hasKey { lecture.showsKeySetup = true }
         }
     }
 
@@ -61,9 +63,9 @@ struct MainView: View {
             HStack(spacing: 8) {
                 Image(systemName: "graduationcap.fill")
                     .font(.system(size: 20))
-                    .foregroundStyle(Theme.accentGradient)
+                    .foregroundStyle(Theme.accent)
                 Text("Recall Tutor")
-                    .font(.serifDisplay(size: 22))
+                    .font(.serifDisplay(size: 20))
                     .foregroundStyle(Theme.textPrimary)
             }
 
@@ -77,6 +79,7 @@ struct MainView: View {
                 }
             }
         }
+        .barTextSize()
         .padding(.horizontal, 16)
         .frame(height: 56)
     }

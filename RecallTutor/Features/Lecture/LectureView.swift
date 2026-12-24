@@ -27,26 +27,36 @@ struct LectureView: View {
             ProgressView()
                 .controlSize(.large)
                 .tint(Theme.accent)
-            Text("Preparing lecture notes…")
+            topic
+            Text("Writing your lecture…")
                 .font(.appBody(size: 17))
                 .foregroundStyle(Theme.textTertiary)
         }
+        .padding(.horizontal, 32)
+        .readableWidth(480)
     }
 
     /// The app was closed, or the lecture was, while it was being written.
     private var unfinished: some View {
         VStack(spacing: 16) {
-            Image(systemName: "text.page.slash")
-                .font(.system(size: 32))
-                .foregroundStyle(Theme.textTertiary)
-            Text("This lecture didn't finish generating.")
-                .font(.appBody(size: 16))
+            topic
+            Text("This lecture was interrupted before it was finished.")
+                .font(.appBody(size: 17))
                 .foregroundStyle(Theme.textSecondary)
                 .multilineTextAlignment(.center)
-            Button("Generate it now") { lecture.write() }
-                .font(.appBody(size: 16, weight: .medium))
-                .foregroundStyle(Theme.accent)
+            Button("Write It Again") { lecture.write() }
+                .buttonStyle(.primary)
+                .padding(.top, 8)
         }
         .padding(.horizontal, 32)
+        .readableWidth(480)
+    }
+
+    private var topic: some View {
+        Text(lecture.title)
+            .font(.serifDisplay(size: 20))
+            .foregroundStyle(Theme.textPrimary)
+            .multilineTextAlignment(.center)
+            .lineLimit(4)
     }
 }

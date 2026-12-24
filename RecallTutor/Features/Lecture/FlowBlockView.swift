@@ -21,7 +21,7 @@ struct FlowBlockView: View {
     private var arrow: some View {
         Image(systemName: "arrow.down")
             .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(Theme.accentGradient)
+            .foregroundStyle(Theme.accent)
             .frame(width: Self.badgeSize)
             .padding(.vertical, 4)
             .accessibilityHidden(true)
@@ -35,7 +35,7 @@ struct FlowBlockView: View {
                 .monospacedDigit()
                 .foregroundStyle(.white)
                 .frame(width: Self.badgeSize, height: Self.badgeSize)
-                .background(Theme.accentGradient, in: .circle)
+                .background(Theme.accent, in: .circle)
             Text(flow.steps[index])
                 .font(.appBody(size: 17, weight: .medium))
                 .foregroundStyle(Theme.textPrimary)

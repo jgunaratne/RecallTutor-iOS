@@ -21,6 +21,7 @@ struct AnswerButtonView: View {
                 Text(QuizQuestion.letters[index])
                     .font(.appBody(size: 17, weight: .medium))
                     .foregroundStyle(chipText)
+                    .dynamicTypeSize(...DynamicTypeSize.xLarge)
                     .frame(width: 28, height: 28)
                     .background(chipFill)
                     .clipShape(RoundedRectangle(cornerRadius: 6))
@@ -30,6 +31,14 @@ struct AnswerButtonView: View {
                     .foregroundStyle(textColor)
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
+
+                // Color alone isn't enough for everyone.
+                if let mark {
+                    Image(systemName: mark.icon)
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(textColor)
+                        .accessibilityLabel(mark.label)
+                }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 14)
@@ -77,12 +86,20 @@ struct AnswerButtonView: View {
         }
     }
 
+    private var mark: (icon: String, label: String)? {
+        switch state {
+        case .idle, .revealedDimmed: nil
+        case .revealedCorrect: ("checkmark", "Right answer")
+        case .revealedWrong: ("xmark", "Your answer, which is wrong")
+        }
+    }
+
     private var textColor: Color {
         switch state {
         case .idle: Theme.textPrimary
         case .revealedCorrect: Theme.correctText
         case .revealedWrong: Theme.wrongText
-        case .revealedDimmed: Theme.textPrimary.opacity(0.35)
+        case .revealedDimmed: Theme.textTertiary
         }
     }
 
@@ -98,7 +115,7 @@ struct AnswerButtonView: View {
         switch state {
         case .idle: Theme.textSecondary
         case .revealedCorrect, .revealedWrong: .white
-        case .revealedDimmed: Theme.textTertiary.opacity(0.5)
+        case .revealedDimmed: Theme.textTertiary
         }
     }
 }

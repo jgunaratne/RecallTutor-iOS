@@ -1,7 +1,7 @@
 import RecallTutorCore
 import SwiftUI
 
-/// Empty-state home screen: greeting, topic chips, and the input card.
+/// Suggested topics, and a place to type one.
 struct HomeView: View {
     @Environment(LectureModel.self) private var lecture
     @Environment(TopicsModel.self) private var topics
@@ -12,17 +12,14 @@ struct HomeView: View {
         let status = lecture.history.topicStatus
         VStack(spacing: 0) {
             ScrollView {
-                VStack(spacing: 16) {
-                    Spacer(minLength: 12)
+                VStack(alignment: .leading, spacing: 28) {
+                    Text("Pick a topic, or type one of your own. You'll get a short lecture and then a quiz.")
+                        .font(.appBody(size: 17))
+                        .foregroundStyle(Theme.textSecondary)
 
-                    VStack(spacing: 24) {
-                        Text("Select a topic to learn more about it. You'll get a mini lecture and a follow-up quiz.")
-                            .font(.appBody(size: 17))
-                            .foregroundStyle(Theme.textSecondary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-
-                        ForEach(TopicCategory.allCases, id: \.self) { category in
-                            sectionDivider(category.rawValue, icon: category.icon)
+                    ForEach(TopicCategory.allCases, id: \.self) { category in
+                        VStack(alignment: .leading, spacing: 12) {
+                            sectionTitle(category)
                             if topics.isLoading {
                                 placeholders
                             } else {
@@ -30,46 +27,42 @@ struct HomeView: View {
                             }
                         }
                     }
-                    .animation(.easeOut(duration: 0.35), value: topics.isLoading)
                 }
-                .padding(.horizontal, 20)
-                .padding(.bottom, 20)
+                .animation(.easeOut(duration: 0.35), value: topics.isLoading)
+                .padding(20)
+                .readableWidth()
             }
             .refreshable {
                 await topics.refresh()
             }
             .scrollDismissesKeyboard(.interactively)
-            // Tap anywhere outside the input card to unfocus and close the
-            // keyboard (buttons/chips still take precedence over this tap).
             .onTapGesture {
                 isInputFocused = false
             }
 
-            // Input pinned to the bottom of the home screen. Errors present
-            // as an alert from MainView, so nothing shifts the layout here.
             InputBar(input: $input, isFocused: $isInputFocused) {
                 lecture.start(input)
                 if lecture.isOpen { input = "" }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
+            .readableWidth()
         }
         .task(id: topics.source) { await topics.load() }
     }
 
-    private func sectionDivider(_ label: String, icon: String) -> some View {
-        HStack(spacing: 12) {
-            Rectangle().fill(Theme.borderSoft).frame(height: 1)
-            HStack(spacing: 5) {
-                Image(systemName: icon)
-                    .font(.system(size: 12, weight: .medium))
-                Text(label)
-                    .font(.appBody(size: 13, weight: .medium))
-            }
-            .foregroundStyle(Theme.textTertiary)
-            .fixedSize()
-            Rectangle().fill(Theme.borderSoft).frame(height: 1)
+    private func sectionTitle(_ category: TopicCategory) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: category.icon)
+                .font(.subheadline)
+                .foregroundStyle(Theme.accent)
+                .accessibilityHidden(true)
+            Text(category.rawValue)
+                .font(.appBody(size: 17, weight: .semibold))
+                .foregroundStyle(Theme.textPrimary)
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
     }
 
     // MARK: - Topics
@@ -111,7 +104,7 @@ struct HomeView: View {
                         .tint(Theme.textTertiary)
                 } else {
                     Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 13))
+                        .font(.footnote)
                     Text("More")
                         .font(.appBody(size: 17))
                 }
@@ -123,5 +116,6 @@ struct HomeView: View {
             .glassEffect(.regular.interactive())
         }
         .disabled(isLoading)
+        .accessibilityLabel("More topics in \(category.rawValue)")
     }
 }

@@ -4,6 +4,7 @@ import SwiftUI
 
 @main
 struct RecallTutorApp: App {
+    @State private var settings: AISettings
     @State private var preferences: StudyPreferences
     @State private var topics: TopicsModel
     @State private var lecture: LectureModel
@@ -11,10 +12,16 @@ struct RecallTutorApp: App {
 
     init() {
         Self.registerFonts()
+        let settings = AISettings()
         let preferences = StudyPreferences()
+        _settings = State(initialValue: settings)
         _preferences = State(initialValue: preferences)
-        _topics = State(initialValue: TopicsModel(preferences: preferences))
-        _lecture = State(initialValue: LectureModel(history: ConversationHistory(), preferences: preferences))
+        _topics = State(initialValue: TopicsModel(preferences: preferences, access: settings))
+        _lecture = State(initialValue: LectureModel(
+            history: ConversationHistory(), preferences: preferences, access: settings
+        ) { topic, level in
+            VoiceTutor(topic: topic, readingLevel: level, access: settings, audio: TutorAudio())
+        })
     }
 
     var body: some Scene {
@@ -26,6 +33,7 @@ struct RecallTutorApp: App {
                     OnboardingView { preferences.hasCompletedOnboarding = true }
                 }
             }
+            .environment(settings)
             .environment(preferences)
             .environment(topics)
             .environment(lecture)

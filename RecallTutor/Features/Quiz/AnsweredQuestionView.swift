@@ -11,7 +11,7 @@ struct AnsweredQuestionView: View {
         VStack(spacing: 14) {
             Text(question.question)
                 .font(.serifDisplay(size: 17))
-                .foregroundStyle(Theme.textPrimary.opacity(0.55))
+                .foregroundStyle(Theme.textSecondary)
                 .multilineTextAlignment(.center)
 
             VStack(spacing: 10) {
@@ -32,16 +32,14 @@ struct AnsweredQuestionView: View {
 
     private var feedbackCard: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("FEEDBACK")
-                .font(.appBody(size: 13, weight: .medium))
-                .tracking(0.5)
-                .foregroundStyle(Theme.textTertiary)
+            Text("Feedback")
+                .font(.appBody(size: 15, weight: .semibold))
+                .foregroundStyle(Theme.textPrimary)
             if feedback.isEmpty {
                 ProgressView().tint(Theme.accent)
             } else {
                 Text(feedback)
                     .font(.appBody(size: 17))
-                    .italic()
                     .lineSpacing(5)
                     .foregroundStyle(Theme.textSecondary)
             }

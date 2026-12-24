@@ -2,6 +2,7 @@ import SwiftUI
 
 /// Getting a Gemini key from Google and adding it.
 struct APIKeySetupView: View {
+    @Environment(AISettings.self) private var settings
     @Environment(\.dismiss) private var dismiss
     @State private var key = ""
     @State private var isChecking = false
@@ -38,7 +39,7 @@ struct APIKeySetupView: View {
         VStack(spacing: 10) {
             Image(systemName: "graduationcap.fill")
                 .font(.system(size: 44))
-                .foregroundStyle(Theme.accentGradient)
+                .foregroundStyle(Theme.accent)
                 .accessibilityHidden(true)
             Text("Set up your tutor")
                 .font(.serifDisplay(size: 26, weight: .bold))
@@ -61,12 +62,8 @@ struct APIKeySetupView: View {
                 .foregroundStyle(Theme.textSecondary)
             Link(destination: AppLinks.geminiKey) {
                 Label("Get a Key from Google", systemImage: "arrow.up.right.square")
-                    .font(.appBody(size: 17, weight: .semibold))
-                    .frame(maxWidth: .infinity, minHeight: 36)
             }
-            .buttonStyle(.borderedProminent)
-            .buttonBorderShape(.capsule)
-            .tint(Theme.accentStrong)
+            .buttonStyle(.primary)
         }
     }
 
@@ -78,7 +75,11 @@ struct APIKeySetupView: View {
 
             HStack(spacing: 8) {
                 // Readable, so it's easy to check.
-                TextField("Gemini API key", text: $key)
+                TextField(
+                    "Gemini API key", text: $key,
+                    prompt: Text("Gemini API key").foregroundStyle(Theme.textTertiary)
+                )
+                    .font(.appBody(size: 17))
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
                     .focused($isKeyFocused)
@@ -95,7 +96,7 @@ struct APIKeySetupView: View {
                 }
                 .labelStyle(.iconOnly)
                 .buttonBorderShape(.capsule)
-                .tint(Theme.accentStrong)
+                .tint(Theme.accent)
             }
 
             if let errorMessage {
@@ -109,22 +110,18 @@ struct APIKeySetupView: View {
                 .foregroundStyle(Theme.textSecondary)
             Link("Privacy Policy", destination: AppLinks.privacy)
                 .font(.appBody(size: 15))
-                .tint(Theme.accentStrong)
+                .tint(Theme.accent)
 
             Button(action: save) {
                 Group {
                     if isChecking {
-                        ProgressView()
+                        ProgressView().tint(.white)
                     } else {
                         Text("Agree and Turn On")
                     }
                 }
-                .font(.appBody(size: 17, weight: .semibold))
-                .frame(maxWidth: .infinity, minHeight: 36)
             }
-            .buttonStyle(.borderedProminent)
-            .buttonBorderShape(.capsule)
-            .tint(Theme.accentStrong)
+            .buttonStyle(.primary)
             .disabled(trimmedKey.isEmpty || isChecking)
 
             Text("Your key is stored securely on this device and sent only to Google.")
@@ -148,7 +145,7 @@ struct APIKeySetupView: View {
         saveTask = Task {
             defer { isChecking = false }
             do {
-                try await AISettings.shared.use(trimmedKey)
+                try await settings.use(trimmedKey)
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
                 dismiss()
             } catch {

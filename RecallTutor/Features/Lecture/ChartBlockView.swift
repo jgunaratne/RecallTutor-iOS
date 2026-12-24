@@ -4,7 +4,8 @@ import SwiftUI
 
 /// A bar, line or pie chart.
 struct ChartBlockView: View {
-    private static let palette = [0x1A365D, 0x2F855A, 0xC53030, 0xD69E2E, 0x657388, 0x2B4C7E].map { Color(hex: $0) }
+    /// Slices of a pie, dark enough for white text. Bars and lines only need the first.
+    private static let palette = [0xC2410C, 0x1E3A5F, 0x0F766E, 0x92400E, 0x57534E, 0x9F0B2D].map { Color(hex: $0) }
     private static let plotHeight: CGFloat = 190
     private static let rowHeight: CGFloat = 34
 
@@ -23,6 +24,8 @@ struct ChartBlockView: View {
             case .bar: verticalBars
             }
         }
+        // Labels run into each other beyond this.
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
     }
 
     // MARK: - Kinds
@@ -45,10 +48,10 @@ struct ChartBlockView: View {
     private var line: some View {
         Chart(points, id: \.offset) { _, point in
             LineMark(x: .value(categoryName, point.label), y: .value(valueName, point.value))
-                .foregroundStyle(Self.palette[0])
+                .foregroundStyle(Theme.accent)
                 .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
             PointMark(x: .value(categoryName, point.label), y: .value(valueName, point.value))
-                .foregroundStyle(Self.palette[0])
+                .foregroundStyle(Theme.accent)
                 .annotation(position: .top) { annotation(point) }
         }
         .chartXAxis {
@@ -59,45 +62,53 @@ struct ChartBlockView: View {
                     .font(.appBody(size: 13))
             }
         }
+        .chartYAxis { valueAxis }
         .chartYAxisLabel(position: .leading, alignment: .center) { valueAxisTitle }
         // Upright labels go below the plot.
         .frame(height: Self.plotHeight + (chart.hasCrowdedLabels ? min(CGFloat(chart.longestLabel) * 5, 80) : 0))
     }
 
     private var verticalBars: some View {
-        Chart(points, id: \.offset) { index, point in
+        Chart(points, id: \.offset) { _, point in
             BarMark(x: .value(categoryName, point.label), y: .value(valueName, point.value))
-                .foregroundStyle(color(at: index))
+                .foregroundStyle(Theme.accent)
                 .cornerRadius(3)
                 .annotation(position: .top) { annotation(point, weight: .medium) }
         }
         .chartXAxis { AxisMarks { AxisValueLabel().font(.appBody(size: 13)) } }
+        .chartYAxis { valueAxis }
         .chartYAxisLabel(position: .leading, alignment: .center) { valueAxisTitle }
         .frame(height: Self.plotHeight)
     }
 
     /// Every label gets a line to itself.
     private var horizontalBars: some View {
-        Chart(points, id: \.offset) { index, point in
+        Chart(points, id: \.offset) { _, point in
             BarMark(x: .value(valueName, point.value), y: .value(categoryName, point.label))
-                .foregroundStyle(color(at: index))
+                .foregroundStyle(Theme.accent)
                 .cornerRadius(3)
                 .annotation(position: .trailing) { annotation(point, weight: .medium) }
         }
         .chartYAxis { AxisMarks { AxisValueLabel().font(.appBody(size: 13)) } }
+        .chartXAxis { valueAxis }
         .chartXAxisLabel(alignment: .center) { valueAxisTitle }
         .frame(height: CGFloat(chart.data.count) * Self.rowHeight + (chart.valueAxisTitle == nil ? 30 : 48))
     }
 
     // MARK: - Parts
 
-    private func color(at index: Int) -> Color { Self.palette[index % Self.palette.count] }
+    private var valueAxis: some AxisContent {
+        AxisMarks {
+            AxisGridLine()
+            AxisValueLabel().font(.appBody(size: 13))
+        }
+    }
 
     private func annotation(
         _ point: ChartSpec.Point, weight: Font.Weight = .regular, color: Color = Theme.textSecondary
     ) -> some View {
         Text(chart.annotation(for: point))
-            .font(.appBody(size: 11, weight: weight))
+            .font(.appBody(size: 13, weight: weight))
             .foregroundStyle(color)
     }
 
@@ -105,7 +116,7 @@ struct ChartBlockView: View {
     private var valueAxisTitle: some View {
         if let title = chart.valueAxisTitle {
             Text(title)
-                .font(.appBody(size: 12))
+                .font(.appBody(size: 13))
                 .foregroundStyle(Theme.textTertiary)
         }
     }

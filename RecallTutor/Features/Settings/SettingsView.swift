@@ -5,8 +5,9 @@ import SwiftUI
 struct SettingsView: View {
     @Environment(StudyPreferences.self) private var preferences
     @Environment(\.dismiss) private var dismiss
-    private let settings = AISettings.shared
+    @Environment(AISettings.self) private var settings
     @State private var showKeySetup = false
+    @State private var confirmsRemoval = false
     @State private var keyCheck = KeyCheck.idle
 
     private enum KeyCheck: Equatable {
@@ -69,6 +70,7 @@ struct SettingsView: View {
                         .foregroundStyle(Theme.danger)
                 }
                 Link("Manage Your Key at Google", destination: AppLinks.geminiKey)
+                removeRow
             } else {
                 Button("Add a Gemini Key") { showKeySetup = true }
             }
@@ -82,14 +84,19 @@ struct SettingsView: View {
     }
 
     private var keyRow: some View {
-        HStack(spacing: 8) {
-            LabeledContent("API Key", value: "Ends in \(settings.geminiKey.suffix(4))")
-            Button("Remove Key", systemImage: "xmark.circle.fill") { settings.remove() }
-                .labelStyle(.iconOnly)
-                // Keeps the rest of the row from being part of the button.
-                .buttonStyle(.plain)
-                .foregroundStyle(Theme.textTertiary)
-        }
+        LabeledContent("API Key", value: "Ends in \(settings.geminiKey.suffix(4))")
+    }
+
+    private var removeRow: some View {
+        Button("Remove Key", role: .destructive) { confirmsRemoval = true }
+            .confirmationDialog(
+                "Remove your Gemini key?", isPresented: $confirmsRemoval, titleVisibility: .visible
+            ) {
+                Button("Remove Key", role: .destructive) { settings.remove() }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("You'll need a key to make new lectures and quizzes. The ones you have stay on this device.")
+            }
     }
 
     private var checkRow: some View {

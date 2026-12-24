@@ -4,6 +4,7 @@ import SwiftUI
 /// The cards of a lecture, one at a time, with controls below them.
 struct CardPager: View {
     @Environment(LectureModel.self) private var lecture
+    @Environment(AISettings.self) private var settings
     @State private var currentIndex = 0
     @State private var illustrator = CardIllustrator()
     @State private var video = LectureVideoModel()
@@ -18,26 +19,30 @@ struct CardPager: View {
             header
             pages
             if cards.count > 1 { dots }
+            if let status = video.status {
+                VideoStatusBar(status: status, onPlay: playVideo, onDismiss: video.dismiss)
+            }
+            if let tutor = lecture.voiceTutor { VoiceNotice(tutor: tutor) }
             controls
         }
         .onAppear { lecture.turnedToCard(currentIndex) }
         .onChange(of: currentIndex) { lecture.turnedToCard(currentIndex) }
         .onChange(of: lecture.finishedCards.count) { lecture.turnedToCard(currentIndex) }
         .onChange(of: lecture.isWriting, initial: true) {
-            if !lecture.isWriting { illustrator.illustrate(cards) }
+            if !lecture.isWriting { illustrator.illustrate(cards, client: settings.client) }
         }
-        .overlay {
-            if let status = video.status {
-                VideoProgressView(status: status, onDismiss: video.dismiss)
-            }
-        }
-        .fullScreenCover(isPresented: $showsVideoOptions) {
-            VideoOptionsDialog(cards: cards, onGenerate: makeVideo)
+        .animation(.easeOut(duration: 0.25), value: video.status == nil)
+        .sheet(isPresented: $showsVideoOptions, onDismiss: {
+            // It was made before.
+            if video.isReady { playVideo() }
+        }) {
+            VideoOptionsView(cards: cards, onMake: makeVideo)
         }
         .fullScreenCover(isPresented: Binding { video.video != nil } set: { if !$0 { video.video = nil } }) {
             if let url = video.video { VideoPlayerView(url: url) }
         }
-        .onDisappear(perform: video.dismiss)
+        // Not when it's only behind the quiz: the student has paid for part of the video.
+        .onDisappear { if lecture.quiz == nil { video.dismiss() } }
     }
 
     private func turn(to index: Int) {
@@ -49,35 +54,56 @@ struct CardPager: View {
     // MARK: - Header
 
     private var header: some View {
-        HStack(spacing: 10) {
-            Text("LECTURE NOTES")
-                .font(.appBody(size: 13, weight: .medium))
-                .tracking(0.5)
+        HStack(spacing: 0) {
+            Text(lecture.title)
+                .font(.appBody(size: 15, weight: .medium))
                 .foregroundStyle(Theme.textTertiary)
-            Spacer()
-            if lecture.isWriting, !isLastCard { writingIndicator }
-            if cards.count > 1 {
-                Text("\(currentIndex + 1) of \(cards.count)")
-                    .font(.appBody(size: 13))
-                    .monospacedDigit()
-                    .foregroundStyle(Theme.textTertiary)
+                .lineLimit(2)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .accessibilityAddTraits(.isHeader)
+            if lecture.isWriting {
+                writingIndicator
+            } else {
+                if settings.hasKey { videoButton }
+                rewriteButton
             }
-            if !lecture.isWriting { rewriteButton }
         }
-        .padding(.horizontal, 20)
-        .padding(.top, 14)
-        .padding(.bottom, 10)
+        .barTextSize()
+        .padding(.leading, 20)
+        // Lines the icon up with the text, not the area around it.
+        .padding(.trailing, 8)
+        .padding(.vertical, 4)
+        .readableWidth()
     }
 
     private var writingIndicator: some View {
-        HStack(spacing: 5) {
-            Circle()
-                .fill(Theme.accentGradient)
-                .frame(width: 6, height: 6)
-            Text("Writing")
-                .font(.appBody(size: 13))
-                .foregroundStyle(Theme.accentGradient)
+        HStack(spacing: 6) {
+            ProgressView().controlSize(.small).tint(Theme.accent)
+            Text("Writing…")
+                .font(.appBody(size: 15))
+                .foregroundStyle(Theme.textTertiary)
         }
+        .padding(.horizontal, 12)
+    }
+
+    private var videoButton: some View {
+        Button {
+            showsVideoOptions = true
+        } label: {
+            headerIcon("film")
+        }
+        .buttonStyle(.plain)
+        .disabled(video.isMaking || video.isReady)
+        .opacity(video.isMaking || video.isReady ? 0.4 : 1)
+        .accessibilityLabel("Make a video")
+    }
+
+    private func headerIcon(_ name: String) -> some View {
+        Image(systemName: name)
+            .font(.system(size: 17, weight: .medium))
+            .foregroundStyle(Theme.textSecondary)
+            .frame(width: 44, height: 44)
+            .contentShape(.rect)
     }
 
     /// Topics open as they were left, so this is the way to a new lecture on one.
@@ -85,21 +111,19 @@ struct CardPager: View {
         Button {
             confirmsRewrite = true
         } label: {
-            Image(systemName: "arrow.clockwise")
-                .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(Theme.textTertiary)
+            headerIcon("arrow.clockwise")
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Regenerate lecture")
+        .accessibilityLabel("Write a new lecture")
         .confirmationDialog(
-            "Generate a new lecture on this topic?", isPresented: $confirmsRewrite, titleVisibility: .visible
+            "Write a new lecture on this topic?", isPresented: $confirmsRewrite, titleVisibility: .visible
         ) {
-            Button("Regenerate", role: .destructive) {
+            Button("Write New Lecture") {
                 if let topic = lecture.topicPrompt { lecture.start(topic) }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("The current lecture stays in your history.")
+            Text("This one stays in your history.")
         }
     }
 
@@ -118,7 +142,8 @@ struct CardPager: View {
                     .frame(maxWidth: .infinity, alignment: .topLeading)
                     .padding(.horizontal, 20)
                     .padding(.top, 4)
-                    .padding(.bottom, 20)
+                    .padding(.bottom, 32)
+                    .readableWidth()
                     .animation(.easeOut(duration: 0.3), value: illustrator.images[index] != nil)
                 }
                 .tag(index)
@@ -126,20 +151,26 @@ struct CardPager: View {
         }
         .tabViewStyle(.page(indexDisplayMode: .never))
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // Text fades out at the bottom instead of being cut off.
+        .overlay(alignment: .bottom) {
+            LinearGradient(colors: [Theme.surface.opacity(0), Theme.surface], startPoint: .top, endPoint: .bottom)
+                .frame(height: 28)
+                .allowsHitTesting(false)
+        }
     }
 
     private var dots: some View {
-        HStack(spacing: 5) {
+        HStack(spacing: 6) {
             ForEach(cards.indices, id: \.self) { index in
                 Capsule()
-                    .fill(index == currentIndex ? Theme.accent : Theme.borderSubtle)
-                    .frame(width: index == currentIndex ? 14 : 5, height: 5)
+                    .fill(index == currentIndex ? Theme.accent : Theme.textTertiary.opacity(0.35))
+                    .frame(width: index == currentIndex ? 18 : 6, height: 6)
                     .onTapGesture { turn(to: index) }
             }
         }
-        .padding(.top, 6)
-        .padding(.bottom, 4)
-        .accessibilityHidden(true)
+        .padding(.vertical, 6)
+        .accessibilityElement()
+        .accessibilityLabel("Card \(currentIndex + 1) of \(cards.count)")
     }
 
     // MARK: - Controls
@@ -149,7 +180,6 @@ struct CardPager: View {
             ChevronButton(.back, isEnabled: currentIndex > 0) { turn(to: currentIndex - 1) }
             Spacer()
             if let tutor = lecture.voiceTutor { VoiceControlBar(tutor: tutor) }
-            if AISettings.shared.hasKey, !lecture.isWriting { videoButton }
             Spacer()
             if isLastCard, lecture.canTakeQuiz {
                 ProminentNextButton(title: "Quiz") { lecture.startQuiz() }
@@ -159,25 +189,16 @@ struct CardPager: View {
         }
     }
 
-    private var videoButton: some View {
-        Button {
-            showsVideoOptions = true
-        } label: {
-            Image(systemName: "film")
-                .font(.system(size: 17, weight: .medium))
-                .foregroundStyle(Theme.accent)
-                .frame(width: 44, height: 44)
-                .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Create video")
+    private func playVideo() {
+        // It would talk over the video.
+        lecture.voiceTutor?.disconnect()
+        video.play()
     }
 
     private func makeVideo(length: VideoLength, isFast: Bool) {
-        // It would talk over the video.
-        lecture.voiceTutor?.disconnect()
+        guard let client = settings.client else { return }
         video.make(VideoMaker.Request(
             cards: cards, length: length, isFast: isFast,
-            firstFrame: illustrator.images[currentIndex]?.jpegData(compressionQuality: 0.85)))
+            firstFrame: illustrator.images[currentIndex]?.jpegData(compressionQuality: 0.85)), client: client)
     }
 }

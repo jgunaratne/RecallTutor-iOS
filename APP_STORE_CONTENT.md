@@ -104,7 +104,7 @@ TO TEST
 4. Tap any topic. The lecture appears within seconds, and the voice tutor starts talking.
 5. Tap Ask, allow the microphone, and ask a question out loud. Please test this on a real device.
 6. Swipe to the last card and tap Quiz.
-The film icon under a lecture makes a short video, which takes several minutes.
+The film icon above a lecture makes a short video, which takes several minutes. You can keep reading in the meantime.
 
 THIRD-PARTY AI (GUIDELINE 5.1.2)
 Nothing is sent until the user adds a key. That screen says what is sent to Google (topics, lectures and, when the user asks the voice tutor something, their voice) and the user agrees before anything is sent. Requests go straight from the device to Google. The key is stored in the Keychain. We have no server.

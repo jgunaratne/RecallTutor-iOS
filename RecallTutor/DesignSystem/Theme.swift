@@ -1,23 +1,13 @@
 import SwiftUI
 
-// Warm sunset palette matching the app icon: stone neutrals with orange
-// accents (bright orange highlights, dark orange for prominent actions).
+/// Warm neutrals and one orange, dark enough to read as text and to put white text on.
 enum Theme {
     static let page = Color(hex: 0xFCF9F7)   // warm blush white
     static let surface = Color.white
     static let textPrimary = Color(hex: 0x1C1917)   // stone-900
     static let textSecondary = Color(hex: 0x44403C) // stone-700
     static let textTertiary = Color(hex: 0x57534E)    // stone-600
-    static let accent = Color(hex: 0xEA580C)       // orange-600
-    static let accentStrong = Color(hex: 0xC2410C)  // orange-700
-    static let accentGradient = LinearGradient(
-        colors: [
-            Color(hex: 0xF97316), // orange-500
-            Color(hex: 0xDC2626)   // red-600
-        ],
-        startPoint: .topLeading,
-        endPoint: .bottomTrailing
-    )
+    static let accent = Color(hex: 0xC2410C)       // orange-700
     static let danger = Color(hex: 0x991B1B)
     static let borderSubtle = Color(hex: 0x1C1917).opacity(0.15)
     static let borderSoft = Color(hex: 0x1C1917).opacity(0.08)

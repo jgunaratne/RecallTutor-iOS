@@ -18,9 +18,12 @@ struct QuizView: View {
                 ScrollView {
                     content
                         .padding(16)
-                        .frame(maxWidth: .infinity)
+                        .readableWidth()
                 }
-                if showsControls { controls }
+                if showsControls {
+                    if let tutor = quiz.voiceTutor { VoiceNotice(tutor: tutor) }
+                    controls
+                }
             }
 
             if quiz.isLoading, quiz.phase != .intro {
@@ -62,17 +65,21 @@ struct QuizView: View {
     private var header: some View {
         HStack {
             Text("Pop Quiz")
-                .font(.serifDisplay(size: 22))
+                .font(.serifDisplay(size: 20))
                 .foregroundStyle(Theme.textPrimary)
+                .accessibilityAddTraits(.isHeader)
             Spacer()
-            if quiz.phase != .scorecard {
-                Text("Question \((game.reviewedIndex ?? game.index) + 1) of \(QuizGame.questionCount)")
+            if showsControls {
+                let number = (game.reviewedIndex ?? game.index) + 1
+                Text("\(number) of \(QuizGame.questionCount)")
                     .font(.appBody(size: 17))
                     .monospacedDigit()
                     .foregroundStyle(Theme.textTertiary)
+                    .accessibilityLabel("Question \(number) of \(QuizGame.questionCount)")
             }
             CircleButton("Close quiz", systemImage: "xmark", action: lecture.endQuiz)
         }
+        .barTextSize()
         .padding(.horizontal, 16)
         .frame(height: 56)
     }
@@ -92,7 +99,7 @@ struct QuizView: View {
                     withAnimation(.easeOut(duration: 0.15)) { quiz.goForward() }
                 }
             } else if quiz.phase == .reveal {
-                ProminentNextButton(title: game.isLastQuestion ? "Results" : nil) { quiz.next() }
+                ProminentNextButton(title: game.isLastQuestion ? "Results" : "Next") { quiz.next() }
             } else {
                 ChevronButton(.next, isEnabled: false) {}
             }
@@ -103,33 +110,27 @@ struct QuizView: View {
 
     private var intro: some View {
         VStack(spacing: 20) {
-            Spacer(minLength: 100)
-            Text("Pop Quiz")
-                .font(.serifDisplay(size: 22, weight: .light))
-                .foregroundStyle(Theme.textSecondary)
-            Text("“\(quiz.introLine)”")
-                .font(.appBody(size: 17))
-                .italic()
+            Text("\(QuizGame.questionCount) questions on what you just read")
+                .font(.serifDisplay(size: 20))
+                .lineSpacing(6)
                 .multilineTextAlignment(.center)
-                .foregroundStyle(Theme.textSecondary)
-                .frame(maxWidth: 320)
+                .foregroundStyle(Theme.textPrimary)
+                .padding(.top, 140)
             if quiz.isLoading {
-                loadingRow("Writing a quiz for you…")
+                loadingRow("Writing your quiz…")
             }
             if let message = quiz.errorMessage {
                 errorText(message)
-                Button("Try again") { quiz.next() }
-                    .font(.appBody(size: 17, weight: .medium))
-                    .foregroundStyle(.white)
-                    .buttonStyle(.glassProminent)
-                    .tint(Theme.accentStrong)
+                Button("Try Again") { quiz.next() }
+                    .buttonStyle(.primary)
             }
         }
+        .frame(maxWidth: 360)
     }
 
     private func loadingRow(_ label: LocalizedStringKey) -> some View {
         HStack(spacing: 10) {
-            ProgressView().controlSize(.large).tint(Theme.accent)
+            ProgressView().tint(Theme.accent)
             Text(label)
                 .font(.appBody(size: 17))
                 .foregroundStyle(Theme.textTertiary)
@@ -149,7 +150,7 @@ struct QuizView: View {
         VStack(spacing: 18) {
             FuseTimerView(startedAt: quiz.questionShownAt, duration: QuizGame.timeLimit)
 
-            Text("“\(question.hostIntro)”")
+            Text(question.hostIntro)
                 .font(.appBody(size: 17))
                 .italic()
                 .foregroundStyle(Theme.textTertiary)

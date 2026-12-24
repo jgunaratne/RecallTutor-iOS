@@ -74,7 +74,7 @@ struct MarkdownText: View {
     private func codeBlock(_ code: String) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             Text(code)
-                .font(.system(size: 12, design: .monospaced))
+                .font(.system(.footnote, design: .monospaced))
                 .foregroundStyle(Theme.textSecondary)
                 .lineSpacing(4)
                 .fixedSize(horizontal: true, vertical: false)

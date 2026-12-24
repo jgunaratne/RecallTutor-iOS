@@ -13,22 +13,23 @@ final class CardIllustrator {
     @ObservationIgnored private var attempted: Set<Int> = []
 
     /// Does nothing for cards it has been asked about before.
-    func illustrate(_ cards: [String]) {
+    /// - Parameter client: Without one, only pictures that were made earlier are shown.
+    func illustrate(_ cards: [String], client: GeminiClient?) {
         for index in Illustration.cardIndices(in: cards) where attempted.insert(index).inserted {
             inProgress.insert(index)
             Task {
                 // Not cancelled when the lecture closes: it's paid for, and kept for next time.
-                images[index] = await image(for: cards[index])
+                images[index] = await image(for: cards[index], client: client)
                 inProgress.remove(index)
             }
         }
     }
 
-    private func image(for card: String) async -> UIImage? {
+    private func image(for card: String, client: GeminiClient?) async -> UIImage? {
         if let saved = await IllustrationCache.image(for: card) { return saved }
-        guard AISettings.shared.hasKey else { return nil }
+        guard let client else { return nil }
         do {
-            let data = try await AISettings.shared.client.image(
+            let data = try await client.image(
                 prompt: Illustration.prompt(for: card), aspectRatio: Illustration.aspectRatio)
             return await IllustrationCache.save(data, for: card)
         } catch {

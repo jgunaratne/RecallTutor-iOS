@@ -12,7 +12,7 @@ import RecallTutorCore
 /// the engine, muted between questions, because adding and removing it changes the
 /// speaker volume and cuts out the sound.
 @MainActor
-final class TutorAudio {
+final class TutorAudio: VoiceAudio {
     /// How long to wait for more speech once everything has played, in case the
     /// server's "turn complete" never comes.
     private static let drainGrace: Duration = .milliseconds(1200)
@@ -185,6 +185,10 @@ final class TutorAudio {
     }
 
     // MARK: - The microphone
+
+    func requestMicrophone() async -> Bool {
+        await AVAudioApplication.requestRecordPermission()
+    }
 
     /// Needs permission to record.
     func openMicrophone() throws {

@@ -51,7 +51,7 @@ public struct Conversation: Codable, Equatable, Identifiable, Sendable {
     /// False if the only lecture was interrupted or failed.
     public var hasLecture: Bool { messages.contains { $0.role == .assistant && !$0.content.isEmpty } }
 
-    private static func title(for prompt: String) -> String {
+    static func title(for prompt: String) -> String {
         let firstLine = prompt.split(separator: "\n").first.map(String.init) ?? prompt
         return firstLine.count > 80 ? firstLine.prefix(80) + "…" : firstLine
     }
