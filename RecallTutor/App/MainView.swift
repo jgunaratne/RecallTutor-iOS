@@ -32,7 +32,7 @@ struct MainView: View {
             if let quiz = lecture.quiz { QuizView(quiz: quiz) }
         }
         .sheet(isPresented: $showsSettings) { SettingsView() }
-        .sheet(isPresented: $lecture.showsKeySetup) { APIKeySetupView() }
+        .sheet(isPresented: $lecture.showsKeySetup, onDismiss: lecture.keySetupClosed) { APIKeySetupView() }
         .alert(
             "Something went wrong",
             // The buttons take care of the error. Doing it here too would undo a retry.

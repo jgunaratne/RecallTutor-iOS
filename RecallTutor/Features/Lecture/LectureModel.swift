@@ -24,6 +24,8 @@ final class LectureModel {
 
     /// Shows the screen for adding a Gemini key.
     var showsKeySetup = false
+    /// What the student was doing when it turned out there was no key.
+    @ObservationIgnored private var actionWaitingForKey: (() -> Void)?
 
     private let preferences: StudyPreferences
     private let settings = AISettings.shared
@@ -85,7 +87,7 @@ final class LectureModel {
     /// in the history, in case this one fails.
     func start(_ prompt: String) {
         let prompt = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !prompt.isEmpty, hasKey() else { return }
+        guard !prompt.isEmpty, hasKey(for: { [weak self] in self?.start(prompt) }) else { return }
         close()
         let conversation = history.start(with: prompt)
         conversationID = conversation.id
@@ -116,16 +118,29 @@ final class LectureModel {
         cards = last?.role == .assistant ? CardSplitter.splitIntoCards(last?.content ?? "") : []
     }
 
-    private func hasKey() -> Bool {
-        if !settings.hasKey { showsKeySetup = true }
+    // MARK: - Without a key
+
+    /// Whether there's a key. If not, asks for one, and does `action` once it's there.
+    private func hasKey(for action: @escaping () -> Void) -> Bool {
+        if !settings.hasKey {
+            actionWaitingForKey = action
+            showsKeySetup = true
+        }
         return settings.hasKey
+    }
+
+    /// Carry on with what the student was doing, unless they decided not to add a key.
+    func keySetupClosed() {
+        let action = actionWaitingForKey
+        actionWaitingForKey = nil
+        if settings.hasKey { action?() }
     }
 
     // MARK: - Writing
 
     /// Continue the topic with a more advanced lecture.
     func goDeeper() {
-        guard let conversationID, hasKey() else { return }
+        guard let conversationID, hasKey(for: { [weak self] in self?.goDeeper() }) else { return }
         endQuiz()
         // It has the old cards.
         hangUp()
@@ -136,7 +151,9 @@ final class LectureModel {
 
     /// Write the missing answer to the last question.
     func write() {
-        guard let conversationID, !isWriting, isUnfinished, hasKey() else { return }
+        guard let conversationID, !isWriting, isUnfinished,
+              hasKey(for: { [weak self] in self?.write() })
+        else { return }
         errorMessage = nil
         isWriting = true
         let question = messages
@@ -182,7 +199,9 @@ final class LectureModel {
     // MARK: - Quiz
 
     func startQuiz() {
-        guard canTakeQuiz, hasKey(), let question = messages.last(where: { $0.role == .user }) else { return }
+        guard canTakeQuiz, let question = messages.last(where: { $0.role == .user }),
+              hasKey(for: { [weak self] in self?.startQuiz() })
+        else { return }
         quiz = QuizModel(
             game: QuizGame(topic: question.content, cards: cards),
             readingLevel: preferences.readingLevel,
